@@ -48,8 +48,9 @@ export class Interpreter {
   readonly objects = new Map<string, TraceObject>();
   root: TraceLayout | null = null;
 
-  /** 当前根渲染对象（给 React 用）。 */
+  /** 当前根渲染对象（给 React 用）。读取时自动补一次解析，保证 children 已就绪。 */
   get rootObject(): TraceObject | null {
+    if (this.pendingChildren.size > 0) this.resolveLayoutChildren();
     return this.root;
   }
 
@@ -81,6 +82,8 @@ export class Interpreter {
     // 1) 全局命令
     if (key === null) {
       if (method === 'setRoot') {
+        // setRoot 通常写在所有 new 之后：此刻 children 的 key 都能解析了
+        if (this.pendingChildren.size > 0) this.resolveLayoutChildren();
         const target = typeof args[0] === 'string' ? this.objects.get(args[0]) : undefined;
         this.root = isLayout(target) ? target : null;
         return { ok: true, changed: true };
@@ -90,6 +93,8 @@ export class Interpreter {
 
     try {
       // 2) 创建对象
+      // 注意：布局的 children 是「其它对象的 key」，此时它们可能还没创建
+      // （用户通常先 new 布局，再 new tracer），所以只能先记下待解析。
       const creator = CREATORS[method];
       if (creator) {
         this.objects.set(key, creator(key, args));
@@ -98,6 +103,10 @@ export class Interpreter {
         }
         return { ok: true, changed: true };
       }
+
+      // 走到这里说明「创建阶段」已经结束（后续都是方法调用），
+      // 此刻把待解析的 children 落实，避免调用方忘记调用而布局为空。
+      if (this.pendingChildren.size > 0) this.resolveLayoutChildren();
 
       // 3) 销毁对象
       if (method === 'destroy') {

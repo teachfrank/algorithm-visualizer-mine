@@ -9,8 +9,8 @@ const c = (key: string | null, method: string, ...args: unknown[]): Command =>
 /** 模拟一次完整「创建 + resolve children + setRoot」流程。 */
 const buildTrace = (commands: Command[]): Interpreter => {
   const interp = new Interpreter();
+  // 布局 children 现在由解释器在 setRoot 时自动解析，无需手动调用
   for (const command of commands) interp.applyCommand(command);
-  interp.resolveLayoutChildren();
   return interp;
 };
 
@@ -53,11 +53,10 @@ describe('Interpreter', () => {
     interp.applyCommand(c('a', 'Array1DTracer'));
     interp.applyCommand(c('b', 'LogTracer'));
     interp.applyCommand(c(null, 'setRoot', 'L'));
-    interp.resolveLayoutChildren();
     expect(interp.root?.children.map((x) => x?.key)).toEqual(['a']);
 
+    // add 之后不应被「初始化 children」再次覆盖
     interp.applyCommand(c('L', 'add', 'b'));
-    interp.resolveLayoutChildren();
     expect(interp.root?.children.map((x) => x?.key)).toEqual(['a', 'b']);
 
     interp.applyCommand(c('L', 'removeAll'));
