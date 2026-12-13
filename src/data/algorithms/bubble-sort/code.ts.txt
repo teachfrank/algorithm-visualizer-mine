@@ -1,0 +1,52 @@
+// 算法可视化示例：冒泡排序
+// 这里的 tracer 只是「记录调用」，画面由播放器按帧重放。
+
+const arrayTracer = new Array1DTracer('数组');
+const logTracer = new LogTracer('控制台');
+Layout.setRoot(new VerticalLayout([arrayTracer, logTracer]));
+
+const array = [12, 5, 9, 3, 15, 1, 8, 6, 4, 11];
+arrayTracer.set(array);
+logTracer.println(`初始数组：[${array.join(', ')}]`);
+Tracer.delay();
+
+const n = array.length;
+for (let i = 0; i < n - 1; i++) {
+  let swapped = false;
+
+  for (let j = 0; j < n - 1 - i; j++) {
+    // 高亮正在比较的两个位置
+    arrayTracer.select(j, j + 1);
+    logTracer.println(`比较 ${array[j]} 和 ${array[j + 1]}`);
+    Tracer.delay();
+
+    if (array[j] > array[j + 1]) {
+      const temp = array[j];
+      array[j] = array[j + 1];
+      array[j + 1] = temp;
+      swapped = true;
+
+      // 交换：patch 表示「值变了」
+      arrayTracer.patch(j, array[j]);
+      arrayTracer.patch(j + 1, array[j + 1]);
+      logTracer.println(`交换 → [${array.join(', ')}]`);
+      Tracer.delay();
+      arrayTracer.depatch(j);
+      arrayTracer.depatch(j + 1);
+    }
+
+    arrayTracer.deselect(j, j + 1);
+  }
+
+  logTracer.println(`第 ${i + 1} 轮结束：[${array.join(', ')}]`);
+  Tracer.delay();
+
+  if (!swapped) {
+    logTracer.println('本轮没有发生交换，数组已有序，提前结束。');
+    Tracer.delay();
+    break;
+  }
+}
+
+logTracer.println('排序完成！');
+Tracer.delay();

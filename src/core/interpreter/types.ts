@@ -25,6 +25,8 @@ export interface TraceLayout extends TraceObject {
   add(child: TraceObject | null, index?: number): void;
   pop(): void;
   removeAll(): void;
+  /** 拖拽调整子元素比例后回写。 */
+  setWeights(weights: readonly number[]): void;
 }
 
 /** 布局子元素：任意 tracer 或嵌套布局。 */

@@ -3,11 +3,8 @@ import { Interpreter } from './Interpreter';
 import type { Command } from '../protocol/types';
 
 /** 构造命令；key 为 null 时表示全局命令。 */
-const c = (key: string | null, method: string, ...args: unknown[]): Command => ({
-  key,
-  method,
-  args,
-}) as Command;
+const c = (key: string | null, method: string, ...args: unknown[]): Command =>
+  ({ key, method, args }) as Command;
 
 /** 模拟一次完整「创建 + resolve children + setRoot」流程。 */
 const buildTrace = (commands: Command[]): Interpreter => {
@@ -20,7 +17,7 @@ const buildTrace = (commands: Command[]): Interpreter => {
 describe('Interpreter', () => {
   it('创建 tracer 并按 key 调用方法', () => {
     const interp = buildTrace([c('a', 'Array1DTracer', '数组'), c('a', 'set', [3, 1, 2])]);
-    const tracer = interp.objects.get('a') as { title: string; values: unknown[] };
+    const tracer = interp.objects.get('a') as unknown as { title: string; values: unknown[] };
     expect(tracer.title).toBe('数组');
     expect(tracer.values).toEqual([3, 1, 2]);
   });
@@ -50,34 +47,21 @@ describe('Interpreter', () => {
     expect(interp.root?.children.map((x) => x?.key)).toEqual(['a', 'b']);
   });
 
-  it('布局 add/removeAll 可重放', () => {
-    // 真实时序：创建阶段的命令全部执行完 → resolveLayoutChildren() → 之后的 add 才生效
-    const interp = new Interpreter();
-    interp.applyCommand(c('L', 'HorizontalLayout', ['a']));
-    interp.applyCommand(c('a', 'Array1DTracer', 'A'));
-    interp.applyCommand(c('b', 'LogTracer', 'B'));
-    interp.applyCommand(c(null, 'setRoot', 'L'));
-    interp.resolveLayoutChildren();
-    expect(interp.root?.children.map((x) => x?.key)).toEqual(['a']);
-
-    interp.applyCommand(c('L', 'add', 'b'));
-    expect(interp.root?.children.map((x) => x?.key)).toEqual(['a', 'b']);
-
-    interp.applyCommand(c('L', 'removeAll'));
-    expect(interp.root?.children).toHaveLength(0);
-  });
-
-  it('add 在任何情况下都不会被初始化 children 覆盖', () => {
+  it('布局 add 在任何情况下都不会被初始化 children 覆盖', () => {
     const interp = new Interpreter();
     interp.applyCommand(c('L', 'VerticalLayout', ['a']));
     interp.applyCommand(c('a', 'Array1DTracer'));
     interp.applyCommand(c('b', 'LogTracer'));
     interp.applyCommand(c(null, 'setRoot', 'L'));
-    // 即使重复调用 resolve，也不会把 add 的结果吃掉
     interp.resolveLayoutChildren();
+    expect(interp.root?.children.map((x) => x?.key)).toEqual(['a']);
+
     interp.applyCommand(c('L', 'add', 'b'));
     interp.resolveLayoutChildren();
     expect(interp.root?.children.map((x) => x?.key)).toEqual(['a', 'b']);
+
+    interp.applyCommand(c('L', 'removeAll'));
+    expect(interp.root?.children).toHaveLength(0);
   });
 
   it('destroy 后对象从表里移除', () => {
@@ -99,7 +83,7 @@ describe('Interpreter', () => {
       c('a', 'select', 0, 1),
       c('a', 'select', 0, 1),
     ]);
-    const tracer = interp.objects.get('a') as { data: { selected: boolean }[][] };
+    const tracer = interp.objects.get('a') as unknown as { data: { selected: boolean }[][] };
     expect(tracer.data[0].map((e) => e.selected)).toEqual([true, true, false]);
   });
 
@@ -119,12 +103,12 @@ describe('Interpreter', () => {
       { lineNumber: 5, commands: [c('a', 'patch', 1, 8)] },
     ];
     interp.replay(chunks, 0, 3);
-    const tracer = interp.objects.get('a') as { values: unknown[] };
+    const tracer = interp.objects.get('a') as unknown as { values: unknown[] };
     expect(tracer.values).toEqual([9, 8]);
 
-    // 回到第 1 帧：应从 0 重放，覆盖掉 patch 的效果
+    // 回到第 1 帧：应从头重放，覆盖掉 patch 的效果
     interp.replay(chunks, 3, 1);
-    const rewound = interp.objects.get('a') as { values: unknown[] };
+    const rewound = interp.objects.get('a') as unknown as { values: unknown[] };
     expect(rewound.values).toEqual([1, 2]);
   });
 });

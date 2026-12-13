@@ -1,0 +1,22 @@
+.editor {
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.editor .cm-editor {
+  height: 100%;
+}
+
+.editor .cm-scroller {
+  overflow: auto;
+}
+
+/* 折叠区块的占位提示，对应用户代码里的 // visualize { 注释块 */
+.editor .cm-foldPlaceholder {
+  background: #333;
+  border: none;
+  color: var(--av-text-dim);
+  padding: 0 4px;
+  border-radius: 3px;
+}

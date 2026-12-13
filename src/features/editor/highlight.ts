@@ -1,0 +1,101 @@
+import { useEffect, useRef } from 'react';
+import { EditorView, Decoration, type DecorationSet } from '@codemirror/view';
+import { Compartment, StateEffect, StateField, type Extension } from '@codemirror/state';
+import type { SourceLanguage } from '@/runtime/executor';
+
+/**
+ * 当前执行行高亮。
+ *
+ * 对应原项目的 `lineIndicator`：播放器每切换一帧，
+ * 编辑器就把「产生这一帧的那一行」标成高亮。
+ * 这里用 CodeMirror 的 StateField + Decoration，而不是 DOM 操作，
+ * 因此与撤销、滚动、折行天然兼容。
+ */
+
+export const setActiveLine = StateEffect.define<number | null>();
+
+const activeLineDecoration = Decoration.line({ class: 'cm-active-exec-line' });
+
+const activeLineField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(decorations, tr) {
+    decorations = decorations.map(tr.changes);
+    for (const effect of tr.effects) {
+      if (!effect.is(setActiveLine)) continue;
+      const line = effect.value;
+      if (line === null || line === undefined) {
+        decorations = Decoration.none;
+      } else {
+        const docLine = tr.state.doc.line(Math.min(docLineNumber(line + 1), tr.state.doc.lines));
+        decorations = Decoration.set([activeLineDecoration.range(docLine.from)]);
+      }
+    }
+    return decorations;
+  },
+  provide: (field) => EditorView.decorations.from(field),
+});
+
+const docLineNumber = (n: number): number => Number.isFinite(n) && n > 0 ? n : 1;
+
+/** 高亮行的样式（挂到编辑器根节点上，避免全局污染）。 */
+const activeLineTheme = EditorView.baseTheme({
+  '.cm-active-exec-line': {
+    backgroundColor: 'rgba(78, 156, 245, 0.16)',
+    boxShadow: 'inset 3px 0 0 var(--av-accent)',
+  },
+});
+
+/** 只读的扩展集合（语言按需单独加载）。 */
+export const baseEditorExtensions = (): Extension[] => [activeLineField, activeLineTheme];
+
+/** 语言扩展（懒加载，避免把全部语法都塞进首屏）。 */
+export const loadLanguageExtension = async (language: SourceLanguage): Promise<Extension> => {
+  const { javascript } = await import('@codemirror/lang-javascript');
+  return javascript({ typescript: language === 'ts' || language === 'tsx', jsx: language === 'tsx' || language === 'jsx' });
+};
+
+/** 订阅「行高亮」的 hook：把 store 里的行号推给编辑器。 */
+export const useActiveLine = (
+  viewRef: React.RefObject<EditorView | null>,
+  line: number | undefined,
+): void => {
+  const lastLine = useRef<number | null | undefined>(undefined);
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    const next = line ?? null;
+    if (next === lastLine.current) return;
+    lastLine.current = next;
+    view.dispatch({ effects: setActiveLine.of(next) });
+  }, [viewRef, line]);
+};
+
+/** 语言扩展的 compartment，切换文件时重新配置。 */
+export const languageCompartment = new Compartment();
+
+export const clampLine = (line: number, totalLines: number): number =>
+  Math.max(0, Math.min(line, Math.max(0, totalLines - 1)));
+
+/** 便于测试：暴露 docLineNumber。 */
+export { docLineNumber };
+
+/** 编辑器基础主题（暗色，与全局变量一致）。 */
+export const editorTheme = EditorView.theme({
+  '&': {
+    height: '100%',
+    fontSize: '13px',
+    backgroundColor: '#1e1e1e',
+  },
+  '.cm-scroller': {
+    fontFamily: 'var(--av-font-mono)',
+    lineHeight: '1.65',
+  },
+  '.cm-gutters': {
+    backgroundColor: '#1e1e1e',
+    borderRight: '1px solid #3c3c3c',
+    color: '#5a5a5a',
+  },
+  '.cm-activeLine': { backgroundColor: 'rgba(255,255,255,0.03)' },
+  '.cm-activeLineGutter': { backgroundColor: 'rgba(255,255,255,0.05)', color: '#9d9d9d' },
+  '&.cm-focused': { outline: 'none' },
+});

@@ -48,6 +48,11 @@ export class Interpreter {
   readonly objects = new Map<string, TraceObject>();
   root: TraceLayout | null = null;
 
+  /** 当前根渲染对象（给 React 用）。 */
+  get rootObject(): TraceObject | null {
+    return this.root;
+  }
+
   /** 布局创建时引用了尚未创建的 children，这里延迟解析。 */
   private pendingChildren = new Map<string, string[]>();
 

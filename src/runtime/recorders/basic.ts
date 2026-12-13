@@ -5,7 +5,7 @@
  * 解释器随后按命令重建状态，因此前后跳帧永远一致。
  */
 
-import { Recorder, Tracer, type TracerLike } from '../recorderBase';
+import { Recorder, Tracer, setRoot, type TracerLike } from '../recorderBase';
 
 /* ------------------------------------------------------------------ */
 /* Array1DTracer                                                       */
@@ -159,6 +159,14 @@ export abstract class Layout extends Recorder {
 
   removeAll(): void {
     this.command('removeAll', []);
+  }
+
+  /**
+   * 设置根布局（兼容原项目写法 `Layout.setRoot(layout)`）。
+   * 注意：这是**静态**方法，调用时不会 new 出一个 Layout 对象。
+   */
+  static setRoot(layout: TracerLike | null | undefined): void {
+    setRoot(layout);
   }
 }
 
