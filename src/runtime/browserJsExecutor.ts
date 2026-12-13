@@ -1,12 +1,12 @@
 /**
  * 浏览器内执行器
  *
- * 流程：源码 → compiler.worker(esbuild-wasm 转译/打包) → runner.worker(执行并记录命令) → Command[]
+ * 流程：源码 → compiler.worker(esbuild-wasm 编译) → runner.worker(执行并记录命令) → Command[]
  *
  * 设计要点：
  *  - Executor 是接口（见 executor.ts），将来加 C++/Java 只需实现另一个 Executor；
  *  - 超时与取消通过 terminate worker 实现，简单可靠；
- *  - 编译产物是「字符串」，与运行时完全解耦。
+ *  - 编译产物是「字符串 + 行映射」，与运行时完全解耦。
  */
 
 import type { Command } from '@/core/protocol/types';
@@ -26,7 +26,6 @@ const WASM_URL = `${import.meta.env.BASE_URL}esbuild.wasm`;
 
 const DEFAULT_TIMEOUT_MS = 10_000;
 
-/** 只有这 4 种语言能进浏览器执行器；cpp/java 由将来的后端执行器负责。 */
 type BrowserLanguage = 'ts' | 'js' | 'tsx' | 'jsx';
 
 const LOADER_BY_LANGUAGE: Record<BrowserLanguage, 'ts' | 'js' | 'tsx' | 'jsx'> = {
@@ -42,11 +41,19 @@ const isBrowserLanguage = (language: SourceLanguage): language is BrowserLanguag
 let requestId = 0;
 const nextId = (): number => ++requestId;
 
-/** 一次性 worker 包装：保证每次执行互不污染。 */
+/**
+ * 跑一次 worker。
+ *
+ * ⚠️ 关键点：worker 可能先回一条「与本次请求无关」的消息
+ * （例如编译 worker 的 `{ type: 'ready' }`）。
+ * 因此 **匹配逻辑必须在这里判定**，不匹配就继续等，
+ * 否则 promise 永远不会 settle，表现就是「点了没反应」。
+ */
 const runWorker = <T>(
   factory: () => Worker,
   timeoutMs: number,
   send: (worker: Worker) => void,
+  isMatch: (data: unknown) => boolean,
   onResult: (result: T) => void,
   onError: (error: ExecutionError) => void,
   signal?: AbortSignal,
@@ -82,7 +89,23 @@ const runWorker = <T>(
     timeoutMs,
   );
 
-  worker.onmessage = (event: MessageEvent<T | { type: string }>) => finish(event.data as T);
+  worker.onmessage = (event: MessageEvent<unknown>) => {
+    const data = event.data;
+    // 初始化进度等无关消息：忽略，继续等待真正的结果
+    if (!isMatch(data)) {
+      if (
+        data &&
+        typeof data === 'object' &&
+        'type' in data &&
+        (data as { type: string }).type === 'init-error'
+      ) {
+        fail(new ExecutionError('compile', (data as { message?: string }).message ?? '编译器初始化失败'));
+      }
+      return;
+    }
+    finish(data as T);
+  };
+
   worker.onerror = (event) => {
     event.preventDefault?.();
     fail(new ExecutionError('runtime', event.message || 'Worker 执行出错'));
@@ -110,7 +133,11 @@ export class BrowserJsExecutor implements Executor {
     return isBrowserLanguage(language);
   }
 
-  async execute(code: string, language: SourceLanguage, options?: ExecuteOptions): Promise<ExecuteResult> {
+  async execute(
+    code: string,
+    language: SourceLanguage,
+    options?: ExecuteOptions,
+  ): Promise<ExecuteResult> {
     if (!isBrowserLanguage(language)) {
       throw new ExecutionError('unsupported', `不支持的语言：${language}`);
     }
@@ -138,17 +165,17 @@ export class BrowserJsExecutor implements Executor {
           // init 与编译请求可以连续发送：worker 内部会等待初始化完成
           worker.postMessage({ id, code, loader: LOADER_BY_LANGUAGE[language] });
         },
+        // 只接受本次请求的编译结果；'ready' 之类的消息一律忽略
+        (data) => !!data && typeof data === 'object' && 'id' in data && (data as { id: number }).id === id,
         (response) => {
-          if (!('id' in response) || response.id !== id) return;
-          if (response.ok) resolve({ output: response.output, lineMap: response.lineMap });
-          else {
+          if (response.ok) {
+            resolve({ output: response.output, lineMap: response.lineMap });
+          } else {
             const first = response.errors[0];
             reject(
               new ExecutionError(
                 'compile',
-                first?.line !== undefined
-                  ? `第 ${first.line} 行：${first.text}`
-                  : response.message,
+                first?.line !== undefined ? `第 ${first.line} 行：${first.text}` : response.message,
                 { line: first?.line, column: first?.column },
               ),
             );
@@ -172,8 +199,8 @@ export class BrowserJsExecutor implements Executor {
         () => new Worker(new URL('./workers/runner.worker.ts', import.meta.url), { type: 'module' }),
         timeoutMs,
         (worker) => worker.postMessage({ id, output, lineMap }),
+        (data) => !!data && typeof data === 'object' && 'id' in data && (data as { id: number }).id === id,
         (response) => {
-          if (!('id' in response) || response.id !== id) return;
           if (response.ok) resolve(response.commands);
           else reject(new ExecutionError('runtime', response.message));
         },
