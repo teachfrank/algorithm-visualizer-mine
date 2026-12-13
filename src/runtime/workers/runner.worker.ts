@@ -1,12 +1,12 @@
 /**
  * 用户代码执行 Worker（隔离沙箱）
  *
- * 输入：编译后的 IIFE 源码 + 行映射表
+ * 输入：编译后的 JS + 行号映射表
  * 输出：命令数组（可结构化克隆，大数组直接 transfer 回主线程）
  *
  * 关键设计：`Tracer.delay()` 需要知道「用户源码第几行」。
- * 编译产物加了 IIFE 包装和前导代码，行号会偏移，
- * 所以编译 worker 同时产出 sourcemap 行映射，这里在回传前统一折算。
+ * esbuild 会重排行号，所以编译时产出 sourcemap 行映射，
+ * 这里用 lineMap 把栈里的产物行号查表折回源码行号。
  */
 
 /// <reference lib="webworker" />
@@ -17,8 +17,8 @@ import { createNamespace } from '../namespace';
 export interface RunRequest {
   id: number;
   output: string;
-  /** bundle 行 → 用户源码行（0-based）；空数组表示不折算 */
-  lineMap: number[];
+  /** 产物行号 → 用户源码行号（0-based）；缺省表示不折算 */
+  lineMap?: number[];
 }
 
 export type RunResponse =
@@ -35,18 +35,31 @@ declare global {
 }
 
 /**
- * 把命令里 delay 的 bundle 行号折算成源码行号。
- * delay 命令形如 { key: null, method: 'delay', args: [bundleLine] }。
+ * V8 对 `new Function(body)` 的行号偏移。
+ *
+ * 实测：body 里第 N 行，在栈里会报成第 N+2 行。
+ * 因此 `产物行 = 栈行号 - NEW_FUNCTION_LINE_OFFSET`。
+ *
+ * 这个常数与 `new Function(...)` 的调用方式强绑定（见 runOnce），
+ * 改动执行方式时必须同步更新，并由 pipeline 集成测试兜底。
  */
-const remapLines = (commands: Command[], lineMap: number[]): Command[] => {
+export const NEW_FUNCTION_LINE_OFFSET = 2;
+
+/**
+ * 把 delay 命令里的「栈行号」折算成用户源码行号。
+ * delay 形如 { key: null, method: 'delay', args: [stackLine] }。
+ */
+export const remapDelayLines = (commands: Command[], lineMap: number[]): Command[] => {
   if (lineMap.length === 0) return commands;
   return commands.map((command) => {
     if (command.key !== null || command.method !== 'delay') return command;
-    const bundleLine = command.args[0];
-    if (typeof bundleLine !== 'number') return command;
-    const sourceLine = lineMap[bundleLine];
+    const stackLine = command.args[0];
+    if (typeof stackLine !== 'number') return command;
+    const productLine = stackLine - NEW_FUNCTION_LINE_OFFSET;
+    if (productLine < 0) return command;
+    const sourceLine = lineMap[productLine];
     if (typeof sourceLine !== 'number' || sourceLine < 0) return command;
-    return { key: command.key, method: command.method, args: [sourceLine] };
+    return { key: null, method: 'delay', args: [sourceLine] };
   });
 };
 
@@ -63,8 +76,8 @@ const runOnce = (output: string, lineMap: number[]): Command[] => {
   self.addEventListener('unhandledrejection', onRejection);
 
   try {
-    // 用 sourceURL 给匿名脚本命名：V8 的栈帧因此带 usercode.js:行号，
-    // Tracer.delay() 才能回推调用行。注意 sourceURL 行本身不计入代码行。
+    // sourceURL 给匿名脚本命名：V8 的栈帧因此带 usercode.js:行号，
+    // Tracer.delay() 才能回推调用行。
     // eslint-disable-next-line no-new-func
     new Function(`${output}\n//# sourceURL=${USER_CODE_URL}`)();
   } finally {
@@ -74,7 +87,7 @@ const runOnce = (output: string, lineMap: number[]): Command[] => {
   if (rejection !== undefined) {
     throw rejection instanceof Error ? rejection : new Error(String(rejection));
   }
-  return remapLines(recorder.commands, lineMap);
+  return remapDelayLines(recorder.commands, lineMap);
 };
 
 self.onmessage = (event: MessageEvent<RunRequest>) => {
