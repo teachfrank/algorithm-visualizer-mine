@@ -40,3 +40,6 @@ pnpm-debug.log*
 Thumbs.db
 *.suo
 *.sw?
+# 包管理器缓存（沙箱下重定向到工作区）
+.npm-cache/
+.npm-tmp/

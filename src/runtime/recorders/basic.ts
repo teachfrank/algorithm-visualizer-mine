@@ -98,7 +98,7 @@ export class Array2DTracer extends Tracer {
 
 export class LogTracer extends Recorder {
   constructor(title?: string) {
-    super('LogTracer', title === undefined ? [] : [title]);
+    super(title === undefined ? [] : [title]);
   }
 
   println(message: unknown = ''): void {
@@ -130,7 +130,7 @@ export class LogTracer extends Recorder {
 
 export class MarkdownTracer extends Recorder {
   constructor(title?: string) {
-    super('MarkdownTracer', title === undefined ? [] : [title]);
+    super(title === undefined ? [] : [title]);
   }
 
   set(markdown: string = ''): void {
@@ -143,8 +143,8 @@ export class MarkdownTracer extends Recorder {
 /* ------------------------------------------------------------------ */
 
 export abstract class Layout extends Recorder {
-  protected constructor(className: string, children: readonly (TracerLike | null | undefined)[]) {
-    super(className, [children.map((child) => (child ? child.key : null))]);
+  protected constructor(children: readonly (TracerLike | null | undefined)[]) {
+    super([children.map((child) => (child ? child.key : null))]);
   }
 
   /** 往布局末尾（或指定位置）插入一个 tracer / layout。 */
@@ -172,13 +172,13 @@ export abstract class Layout extends Recorder {
 
 export class HorizontalLayout extends Layout {
   constructor(children: readonly (TracerLike | null | undefined)[] = []) {
-    super('HorizontalLayout', children);
+    super(children);
   }
 }
 
 export class VerticalLayout extends Layout {
   constructor(children: readonly (TracerLike | null | undefined)[] = []) {
-    super('VerticalLayout', children);
+    super(children);
   }
 }
 

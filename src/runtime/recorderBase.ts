@@ -120,14 +120,17 @@ export const getActiveRecorder = (): TraceRecorder => activeRecorder;
 /**
  * 所有记录器桩的基类。
  *
- * ⚠️ 子类 constructor 必须调用 `super(类名, [title])`，
- * 第一条命令就是「创建对象」，解释器靠它决定用哪个 Renderer。
+ * 第一条命令就是「创建对象」，解释器靠 method（即类名）决定用哪个 Renderer。
+ * 类名由 `new.target.name` 自动获取，因此子类**不需要**手动传类名——
+ * 这也避免了 `Array1DTracer extends Tracer` 被误记成 `Tracer` 的问题。
  */
 export abstract class Recorder {
   readonly key: string;
   private destroyed = false;
 
-  protected constructor(className: string, args: readonly unknown[]) {
+  protected constructor(args: readonly unknown[]) {
+    // new.target 在 ES2022 下指向真正的构造类（含子类）
+    const className = (new.target as { name: string } | undefined)?.name ?? 'Recorder';
     activeRecorder.registerObject();
     this.key = randomKey();
     activeRecorder.push(this.key, className, args);
@@ -164,7 +167,7 @@ export type TracerLike = Recorder;
  */
 export class Tracer extends Recorder {
   constructor(title?: string) {
-    super('Tracer', title === undefined ? [] : [title]);
+    super(title === undefined ? [] : [title]);
   }
 
   /**

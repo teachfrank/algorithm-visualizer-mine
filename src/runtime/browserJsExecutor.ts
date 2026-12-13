@@ -118,7 +118,7 @@ export class BrowserJsExecutor implements Executor {
     options?.signal?.throwIfAborted();
 
     const compiled = await this.compile(code, language, timeoutMs, options?.signal);
-    const commands = await this.run(compiled, timeoutMs, options?.signal);
+    const commands = await this.run(compiled.output, compiled.lineMap, timeoutMs, options?.signal);
     return { commands: assertCommands(commands) };
   }
 
@@ -127,7 +127,7 @@ export class BrowserJsExecutor implements Executor {
     language: BrowserLanguage,
     timeoutMs: number,
     signal?: AbortSignal,
-  ): Promise<string> {
+  ): Promise<{ output: string; lineMap: number[] }> {
     return new Promise((resolve, reject) => {
       const id = nextId();
       runWorker<CompileResponse>(
@@ -140,7 +140,7 @@ export class BrowserJsExecutor implements Executor {
         },
         (response) => {
           if (!('id' in response) || response.id !== id) return;
-          if (response.ok) resolve(response.output);
+          if (response.ok) resolve({ output: response.output, lineMap: response.lineMap });
           else {
             const first = response.errors[0];
             reject(
@@ -160,13 +160,18 @@ export class BrowserJsExecutor implements Executor {
     });
   }
 
-  private run(output: string, timeoutMs: number, signal?: AbortSignal): Promise<Command[]> {
+  private run(
+    output: string,
+    lineMap: number[],
+    timeoutMs: number,
+    signal?: AbortSignal,
+  ): Promise<Command[]> {
     return new Promise((resolve, reject) => {
       const id = nextId();
       runWorker<RunResponse>(
         () => new Worker(new URL('./workers/runner.worker.ts', import.meta.url), { type: 'module' }),
         timeoutMs,
-        (worker) => worker.postMessage({ id, output }),
+        (worker) => worker.postMessage({ id, output, lineMap }),
         (response) => {
           if (!('id' in response) || response.id !== id) return;
           if (response.ok) resolve(response.commands);

@@ -7,17 +7,16 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
+      // e2e 测试跑在 node 环境，但要用浏览器版 esbuild-wasm（纯 wasm，不 spawn 原生进程）
+      'esbuild-wasm': fileURLToPath(new URL('./node_modules/esbuild-wasm/lib/browser.js', import.meta.url)),
     },
+    conditions: ['browser', 'import', 'module', 'default'],
   },
   test: {
     environment: 'jsdom',
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
     include: ['src/**/*.{test,spec}.{ts,tsx}'],
-    // 进程内跑测试：受限沙箱下子进程 spawn 会被拒绝
     pool: 'threads',
-    poolOptions: {
-      threads: { singleThread: true },
-    },
   },
 });

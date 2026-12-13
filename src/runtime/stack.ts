@@ -1,71 +1,51 @@
 /**
- * 行号推断：利用 V8 Stack Trace API 找到用户代码的当前执行行。
+ * 行号推断：从调用栈里找到「用户代码 usercode.js」那一帧。
  *
- * 用户代码会被编译器包装进 `usercode.js`（行号一一对应），
- * 所以只要在调用栈里找到文件名含该标记的帧，就是调用 delay 的那一行。
- * 非 V8 环境会走字符串解析兜底，再不行就不显示行高亮。
+ * 为什么以字符串解析为主：很多运行时（含 Vitest、部分打包器）
+ * 会覆盖或链式包装 `Error.prepareStackTrace`，
+ * 让我们拿到的帧数组变成空数组；而 `error.stack` 的字符串形式始终可靠。
+ *
+ * 用户代码由 runner.worker 用 `//# sourceURL=usercode.js` 命名，
+ * 所以栈里会出现 `at eval (usercode.js:12:8)` 这样的行。
  */
 
 export const USER_CODE_MARKER = 'usercode.js';
 
-interface V8StackFrame {
-  getFileName(): string | null;
-  getLineNumber(): number | null;
-}
+const STACK_LINE = /\(\s*([^)]*?)(\d+):(\d+)\s*\)|(?:at\s+|^)\s*(\S*?):(\d+):(\d+)$/;
 
-type V8ErrorConstructor = ErrorConstructor & {
-  prepareStackTrace?: (error: Error, frames: V8StackFrame[]) => unknown;
-  stackTraceLimit: number;
-  captureStackTrace?: (target: object, constructorOpt?: unknown) => void;
-};
+/**
+ * 解析 V8 风格栈字符串，返回用户代码第一个匹配帧的 0-based 行号。
+ * 支持三种常见形态：
+ *   at fn (usercode.js:12:8)
+ *   at usercode.js:12:8
+ *   at eval (blob:http://localhost/uuid:12:8)   ← Worker/Function 场景
+ */
+export const parseV8Stack = (stack: string): number | undefined => {
+  for (const rawLine of stack.split('\n')) {
+    const line = rawLine.trim();
+    if (!line.startsWith('at ')) continue;
+    if (!line.includes(USER_CODE_MARKER)) continue;
 
-const V8Error = Error as V8ErrorConstructor;
-
-const firstUserLine = (stack: string): number | undefined => {
-  for (const line of stack.split('\n')) {
-    const idx = line.indexOf(USER_CODE_MARKER);
-    if (idx === -1) continue;
-    const match = /:(\d+):(\d+)/.exec(line.slice(idx + USER_CODE_MARKER.length));
+    const match = STACK_LINE.exec(line);
     if (!match) continue;
-    const lineNo = Number(match[1]);
-    if (Number.isFinite(lineNo)) return Math.max(0, lineNo - 1);
+    const lineNo = Number(match[2] ?? match[5]);
+    if (Number.isFinite(lineNo) && lineNo > 0) return lineNo - 1;
   }
   return undefined;
 };
 
-/** 返回 0-based 行号；无法推断时返回 undefined。 */
+/** 返回 0-based 行号；无法推断时返回 undefined（绝不抛错）。 */
 export const inferCallerLine = (): number | undefined => {
-  const original = V8Error.prepareStackTrace;
-  let result: number | undefined;
   try {
-    V8Error.stackTraceLimit = Math.max(V8Error.stackTraceLimit ?? 0, 20);
-    V8Error.prepareStackTrace = (_error: Error, frames: V8StackFrame[]) => {
-      for (const frame of frames) {
-        const fileName = frame.getFileName();
-        if (typeof fileName === 'string' && fileName.includes(USER_CODE_MARKER)) {
-          const line = frame.getLineNumber();
-          if (typeof line === 'number') result = Math.max(0, line - 1);
-          break;
-        }
-      }
-      return frames;
-    };
-
-    if (typeof V8Error.captureStackTrace !== 'function') return undefined;
-    const holder: { stack?: unknown } = {};
-    V8Error.captureStackTrace(holder, inferCallerLine);
-    // 访问 .stack 才会触发 prepareStackTrace
-    if (result === undefined && typeof holder.stack === 'string') {
-      result = firstUserLine(holder.stack);
+    // 栈深度有限即可，避免用户代码很深时拖慢每帧
+    const ErrorCtor = Error as unknown as { stackTraceLimit?: number };
+    if (typeof ErrorCtor.stackTraceLimit === 'number') {
+      ErrorCtor.stackTraceLimit = Math.max(ErrorCtor.stackTraceLimit, 50);
     }
+    const stack = new Error().stack;
+    if (typeof stack !== 'string') return undefined;
+    return parseV8Stack(stack);
   } catch {
-    result = undefined;
-  } finally {
-    if (original === undefined) {
-      delete V8Error.prepareStackTrace;
-    } else {
-      V8Error.prepareStackTrace = original;
-    }
+    return undefined;
   }
-  return result;
 };
