@@ -1,6 +1,28 @@
 # 开发路线图
 
-> 每天开工先看这份。上一份是：[架构方案](01-architecture.md)、[实施记录](03-progress.md)、[Git 约定](02-git-workflow.md)
+> 每天开工先看这份。配套：[架构方案](01-architecture.md)、[实施记录](03-progress.md)、[Git 约定](02-git-workflow.md)
+
+## ⚠️ 维护规则（重要）
+
+**每完成一步，立刻把进度写回本文件。** 不要等到一天结束再补——那时细节已经忘了。
+
+具体做法：
+
+1. 把对应任务行的 `⬜` 改成 `✅`，并补上**完成日期**
+2. 在该里程碑下方追加一行「实施备注」，写清楚：做了什么、遇到什么坑、怎么解决的
+3. 如果产生了新的设计决策或踩坑，同步写进 [03-progress.md](03-progress.md) 的「关键设计决策」一节
+4. 里程碑整体完成时：更新顶部总览图的 ✅、打 git tag、在本文件记下 tag 名
+
+任务状态标记：
+
+| 标记 | 含义 |
+| --- | --- |
+| `⬜` | 待办 |
+| `🔨` | 进行中 |
+| `✅` | 已完成 |
+| `⏸` | 暂停/搁置（需注明原因） |
+
+---
 
 ## 总览
 
@@ -8,7 +30,7 @@
 M0 脚手架 ✅ ──► M1 协议+执行器 ✅ ──► M2 数组/日志+播放器+编辑器 ✅
                                           │
                                           ▼
-                                    ★ M3 编辑器打磨（明天从这里开始）
+                                    ★ M3 编辑器打磨（下一步）
                                           │
                                           ▼
                                        M4 图/树/散点/图表
@@ -31,6 +53,12 @@ M0 脚手架 ✅ ──► M1 协议+执行器 ✅ ──► M2 数组/日志+�
 
 **tag**：无（并入 M1 提交）
 
+**实施备注（2026-12-13 完成）**
+- `create-vite` 在非空目录需要交互确认，改为手写脚手架（更可控，版本也能精确指定）
+- TypeScript 装到了 7.x（当前最新），移除了 `baseUrl` 支持，改用相对 `paths`
+- Vite 8 内部依赖 rolldown，pnpm 严格模式下解析不到，需显式装 `rolldown`
+- 装了 `@lezer/highlight`（CodeMirror 语法高亮需要，未随主包带出）
+
 ---
 
 ## ✅ M1 命令协议 + 执行器（已完成）
@@ -43,6 +71,14 @@ M0 脚手架 ✅ ──► M1 协议+执行器 ✅ ──► M2 数组/日志+�
 
 **tag**：`m1-protocol`、`m1-executor`
 
+**实施备注（2026-12-13 完成）**
+- 记录器桩最初每个子类手动传类名，导致 `Array1DTracer extends Tracer` 被记成 `Tracer`；
+  改为基类用 `new.target.name` 自动取，新增 tracer 不用再关心
+- `inferCallerLine` 不能依赖 `Error.prepareStackTrace` 的帧对象
+  （Vitest 等运行时会覆盖它，拿到空数组），改为解析字符串栈
+- runner 用 `//# sourceURL=usercode.js` 命名脚本，否则栈帧是 `<anonymous>`，无法识别用户代码
+- 14MB 的 `esbuild.wasm` 误提交进 git，改为 `postinstall` 从 node_modules 复制
+
 ---
 
 ## ✅ M2 数组渲染 + 播放器 + 编辑器（已完成）
@@ -52,9 +88,21 @@ M0 脚手架 ✅ ──► M1 协议+执行器 ✅ ──► M2 数组/日志+�
 - 编辑器：暗色主题 + **当前执行行高亮** + API 自动补全 + `Ctrl+Enter`
 - 示例：冒泡排序（343 命令 / 78 帧）
 
-**tag**：`m2-array-log`
+**tag**：`m2-array-log`、`m2-canvas-fixed`
 
 **测试**：57 个
+
+**实施备注（2026-12-13 完成，共修复 3 个线上故障）**
+1. **编译报错** `Must provide either wasmURL or wasmModule`：
+   编译请求先于 init 消息到达时用了空字符串初始化；改为缓存 wasmURL 并复用
+2. **点 Build 没反应**：编译 worker 先回 `{type:'ready'}`，
+   `runWorker` 把它当成结果立刻 terminate，Promise 永不 settle；
+   改为匹配逻辑放在 worker 内（`isMatch`），不匹配继续等
+3. **画布空白**：布局 children 是 key 引用，`resolveLayoutChildren()` 生产代码从未调用；
+   改为创建阶段结束后自动解析。同时 `resolveRenderer` 改用 `instanceof`
+   （生产构建会压缩类名，按 `constructor.name` 匹配会白屏）
+
+**行号显示**：三层偏移必须逐层抵消（详见 [03-progress.md](03-progress.md)）
 
 ---
 
@@ -64,13 +112,16 @@ M0 脚手架 ✅ ──► M1 协议+执行器 ✅ ──► M2 数组/日志+�
 
 ### 任务清单
 
-| # | 任务 | 说明 | 验收 |
-| --- | --- | --- | --- |
-| 1 | **tracer 代码块自动折叠** | 识别 `// xxx {` … `// }` 形状的注释块（原项目约定），自动折叠成 `…`。用于藏起 `const tracer = new Array1DTracer(...)` 这类样板代码 | 打开示例，tracer 声明部分显示为折叠态，可展开 |
-| 2 | **多文件 Tab 栏** | 一个项目含多个文件：`code.ts`、`README.md`、`visualization.json`。切换 Tab 换编辑器内容与语言 | 能新建/切换/重命名/删除文件 |
-| 3 | **README 展示** | 选中 `.md` 文件时，可视化区显示渲染后的 Markdown 而不是代码 | 示例说明能正常显示 |
-| 4 | **Build 状态反馈** | 构建中按钮显示进度/禁用；成功提示"343 条命令 / 78 帧" | 点 Build 有明确反馈 |
-| 5 | **错误定位** | 编译错误点击后跳到对应行并标红 | 写错语法能定位到行 |
+| # | 状态 | 任务 | 说明 | 验收 |
+| --- | --- | --- | --- | --- |
+| 1 | ⬜ | **tracer 代码块自动折叠** | 识别 `// xxx {` … `// }` 形状的注释块（原项目约定），自动折叠成 `…`。用于藏起 `const tracer = new Array1DTracer(...)` 这类样板代码 | 打开示例，tracer 声明部分显示为折叠态，可展开 |
+| 2 | ⬜ | **多文件 Tab 栏** | 一个项目含多个文件：`code.ts`、`README.md`、`visualization.json`。切换 Tab 换编辑器内容与语言 | 能新建/切换/重命名/删除文件 |
+| 3 | ⬜ | **README 展示** | 选中 `.md` 文件时，可视化区显示渲染后的 Markdown 而不是代码 | 示例说明能正常显示 |
+| 4 | ⬜ | **Build 状态反馈** | 构建中按钮显示进度/禁用；成功提示"343 条命令 / 78 帧" | 点 Build 有明确反馈 |
+| 5 | ⬜ | **错误定位** | 编译错误点击后跳到对应行并标红 | 写错语法能定位到行 |
+
+> 完成一项就把 ⬜ 改成 ✅ 并写上日期，例如：`✅ 2026-12-14`。
+> 本节底部追加「实施备注」，记录关键决策与踩坑。
 
 ### 涉及文件
 
@@ -100,9 +151,9 @@ npm run dev             # 起服务
 
 ### 任务清单
 
-| # | 任务 | 说明 |
-| --- | --- | --- |
-| 1 | **GraphTracer（记录器桩）** | `addNode` / `removeNode` / `addEdge` / `removeEdge` / `visit` / `leave` / `select` / `deselect` / `directed` / `weighted` |
+| # | 状态 | 任务 | 说明 |
+| --- | --- | --- | --- |
+| 1 | ⬜ | **GraphTracer（记录器桩）** | `addNode` / `removeNode` / `addEdge` / `removeEdge` / `visit` / `leave` / `select` / `deselect` / `directed` / `weighted` |
 | 2 | **GraphTracer（数据模型）** | 节点 + 边；用**计数器**表示 visited/selected（可嵌套，对齐原项目） |
 | 3 | **GraphRenderer（SVG）** | 节点圆圈、有向箭头、边权重、环边（self-loop）、访问态着色 |
 | 4 | **三种布局** | `layoutCircle`（圆环）、`layoutTree`（按叶子数分配水平空间）、`layoutRandom` |

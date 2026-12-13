@@ -3,24 +3,45 @@
 参考 [algorithm-visualizer/algorithm-visualizer](https://github.com/algorithm-visualizer/algorithm-visualizer)（MIT）的设计思路，
 用现代技术栈（Vite + React 19 + TypeScript + Zustand + CodeMirror 6）从零重写的**纯前端**算法可视化平台。
 
+## 当前进度
+
+✅ M0 脚手架 · ✅ M1 协议+执行器 · ✅ M2 数组/日志/播放器/编辑器 · ★ **M3 编辑器打磨（下一步）**
+
+完整路线见 [开发路线图](docs/04-roadmap.md)。
+
 ## 文档
 
-- [架构方案](docs/01-architecture.md)
+| 文档 | 内容 |
+| --- | --- |
+| [01-architecture](docs/01-architecture.md) | 架构方案、技术选型、依赖清单 |
+| [02-git-workflow](docs/02-git-workflow.md) | Git 约定与回退方法 |
+| [03-progress](docs/03-progress.md) | 实施记录、关键设计决策、踩坑总结 |
+| [04-roadmap](docs/04-roadmap.md) | **开发路线图 M0–M6**（每完成一步更新这里） |
 
-## Git 约定
+## 两条必须遵守的约定
 
-> **每次较大的修改前，先 `git add -A && git commit`**，确保可以随时回退。
+### 1. 每次较大修改前先提交
 
 ```bash
-git status                      # 查看当前改动
-git add -A && git commit -m "..."   # 改动前先保存当前状态
-git tag m1-protocol             # 大里程碑打 tag
-git checkout m1-protocol        # 出问题时回到该版本
+git status                          # 看当前改动
+git add -A && git commit -m "wip"   # 动手前先存档，改废了能回来
 ```
+
+里程碑完成时打 tag：`git tag -a m3-editor -m "..."`。
+
+### 2. 每完成一步就更新路线图
+
+把 `docs/04-roadmap.md` 里对应任务改成 `✅ 日期`，并在该节追加「实施备注」。
+不要攒到一天结束再补。
 
 ## 开发
 
+> ⚠️ **用 npm，不要用 pnpm** —— pnpm 收尾会 spawn 子进程，在当前沙箱下被拒绝。
+
 ```bash
-pnpm install
-pnpm dev
+npm install --ignore-scripts
+npm run dev        # http://localhost:5173
+npm run test       # 单元 + 集成测试
+npm run typecheck  # 类型检查
+npm run build      # 生产构建
 ```
