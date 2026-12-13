@@ -13,7 +13,9 @@
     "lint": "eslint .",
     "format": "prettier --write \"src/**/*.{ts,tsx,css,json}\" \"*.{ts,json,md}\"",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "postinstall": "node scripts/copy-wasm.mjs",
+    "copy-wasm": "node scripts/copy-wasm.mjs"
   },
   "dependencies": {
     "clsx": "^2.1.1",
