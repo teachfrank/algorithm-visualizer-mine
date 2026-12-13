@@ -33,18 +33,43 @@
 最初每个子类构造器手动传类名，导致 `Array1DTracer extends Tracer` 被记成 `Tracer`，
 解释器找不到对应渲染器。现在基类用 `new.target.name` 自动获取真实类名，新增 tracer 无需再关心这件事。
 
-### 2. `delay` 的行号靠「sourceURL + sourcemap 折回」
+### 2. `delay` 的行号：三层偏移，必须逐层抵消
 
-- 编译产物有 IIFE 包装和前导代码，行号会偏移；
-- `Tracer.delay()` 在运行时用 `new Error().stack` 抓 V8 栈，靠 `//# sourceURL=usercode.js` 识别用户脚本的帧；
-- 编译 worker 同时产出 inline sourcemap 并解码出 `lineMap[]`，runner 在回传前把 bundle 行号折回源码行号；
-- 为什么不只用 `Error.prepareStackTrace` 的帧对象：Vitest 等运行时会覆盖它，导致拿到空数组。字符串解析更稳。
+这是踩坑最多的地方，结论先写：
+
+```
+栈行号 ──(减 2：new Function 包裹)──> 编译产物行号
+       ──(查 lineMap：sourcemap)──> 用户源码行号
+```
+
+- **`Tracer.delay()` 怎么知道自己在第几行**：运行时用 `new Error().stack` 抓 V8 栈，
+  靠 `//# sourceURL=usercode.js` 识别用户脚本的帧。
+  不用 `Error.prepareStackTrace` 的帧对象，因为 Vitest 等运行时会覆盖它，导致拿到空数组；字符串解析更稳。
+- **为什么需要 sourcemap**：esbuild 会删除注释与空行、合并语句，**行号无法保持**
+  （验证过：`transform` 和 `bundle` 都一样会压缩行数）。所以只能靠 sourcemap 精确映射。
+- **为什么还要减 2**：`new Function(body)` 里，body 的第 N 行在栈里报成第 N+2 行。
+  这个常数与执行方式强绑定，改动 `runOnce` 时必须同步更新 `NEW_FUNCTION_LINE_OFFSET`。
+- **前导行数已在查表时抵消**：编译前注入了一行 `var { ... } = __AV__;`，
+  `decodeLineMap` 已经把 `PRELUDE_LINES` 减掉，所以查表结果直接就是用户源码行号。
+
+这三层任何一层算错，编辑器就会高亮到错误的行——而且**看起来很像对的**（只差几行），
+所以 `src/test/pipeline3.spec.ts` 里专门有一条断言：
+「报出的每个行号，在源码里必须真的是 `Tracer.delay()` 调用」。
+
+### 3. 测试必须跑生产代码，否则会漏掉真实故障
+
+最初集成测试用假的 `wasmModule` 初始化 esbuild，绕过了浏览器里的 `wasmURL` 路径，
+结果生产环境报 `Must provide either the wasmURL option or the wasmModule option` 而测试全绿。
+
+现在编译逻辑抽在 `src/runtime/compile.ts`，worker 只做消息收发，
+测试直接调用同一个 `compileUserCode`——测试覆盖的就是线上那条路径。
 
 ## 环境注意事项
 
 - pnpm 在此沙箱下无法完成收尾（会 spawn 子进程，被拒），**实测可用 `npm --prefix . install --ignore-scripts`**。
 - `.npmrc` 里设置了 `ignore-scripts=true` 与本地 store/cache 目录，避免写入用户全局目录。
 - `public/esbuild.wasm` 不入库，由 `postinstall`（或 `npm run copy-wasm`）从 `node_modules/esbuild-wasm` 复制。
+  若浏览器报「编译器未初始化：缺少 wasmURL」，先确认这个文件存在。
 
 ## 常用命令
 
