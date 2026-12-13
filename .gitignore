@@ -15,6 +15,9 @@ dist-ssr/
 build/
 *.local
 
+# 由 scripts/copy-wasm.mjs 从 node_modules 复制的二进制
+public/esbuild.wasm
+
 # test
 coverage/
 
