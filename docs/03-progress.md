@@ -1,6 +1,6 @@
 # 实施记录
 
-> 配套文档：[架构方案](01-architecture.md) · [Git 约定](02-git-workflow.md) · **[开发路线图](04-roadmap.md)**
+> 配套文档：[架构方案](01-architecture.md) · [Git 约定](02-git-workflow.md) · **[开发路线图](04-roadmap.md)** · **[错误记录](05-errors.md)**
 
 ## 当前进度
 
