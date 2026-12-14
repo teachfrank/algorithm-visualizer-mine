@@ -144,7 +144,10 @@ export class BrowserJsExecutor implements Executor {
     const timeoutMs = options?.timeoutMs ?? this.timeoutMs;
     options?.signal?.throwIfAborted();
 
+    options?.onPhase?.('compiling');
+
     const compiled = await this.compile(code, language, timeoutMs, options?.signal);
+    options?.onPhase?.('running');
     const commands = await this.run(compiled.output, compiled.lineMap, timeoutMs, options?.signal);
     return { commands: assertCommands(commands) };
   }

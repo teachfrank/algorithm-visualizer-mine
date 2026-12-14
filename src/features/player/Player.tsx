@@ -11,12 +11,14 @@ import './player.css';
 export function Player() {
   const { chunks, cursor, playing, speed, setCursor, next, setPlaying, setSpeed } =
     usePlayerStore();
-  const { file, status } = useWorkspaceStore();
+  const { file, status, phase } = useWorkspaceStore();
   const timer = useRef<number | null>(null);
 
   const total = chunks.length;
   const canPrev = cursor > 0;
   const canNext = cursor < total;
+  const building = status === 'building';
+  const buildLabel = !building ? '▶ Build' : phase === 'compiling' ? '编译中…' : '执行中…';
 
   // 播放循环：每帧都从 store 读取最新速度，所以调整速度会立即生效
   useEffect(() => {
@@ -63,10 +65,10 @@ export function Player() {
       <button
         className="btn btn--primary"
         onClick={handleBuild}
-        disabled={status === 'building'}
+        disabled={building}
         title="运行代码并生成可视化（Ctrl+Enter）"
       >
-        {status === 'building' ? 'Building…' : '▶ Build'}
+        {buildLabel}
       </button>
 
       <span className="player__divider" />

@@ -2,18 +2,57 @@ import { useCallback, useEffect, useMemo } from 'react';
 import { Group, Panel, Separator } from 'react-resizable-panels';
 import { Player } from '@/features/player/Player';
 import { CodeEditor } from '@/features/editor/CodeEditor';
+import { revealLine } from '@/features/editor/highlight';
 import { VisualizationCanvas } from '@/core/renderers/VisualizationCanvas';
 import { usePlayerStore } from '@/stores/playerStore';
-import { useWorkspaceStore } from '@/stores/workspaceStore';
+import { useWorkspaceStore, type WorkspaceError } from '@/stores/workspaceStore';
+import { getEditorView } from '@/stores/editorViewStore';
 import { algorithms } from '@/data/catalog';
 import { build } from '@/features/build';
 import './App.css';
+
+const ERROR_TITLES: Record<WorkspaceError['kind'], string> = {
+  compile: '编译错误',
+  runtime: '运行错误',
+  timeout: '执行超时',
+  cancelled: '已取消',
+  unsupported: '不支持的语言',
+  protocol: '协议错误',
+};
+
+/** 顶部状态栏里的构建结果摘要。 */
+function BuildSummary() {
+  const { status, phase, commandCount, frameCount, elapsedMs } = useWorkspaceStore();
+
+  if (status === 'building') {
+    return (
+      <span className="app__status app__status--busy">
+        <span className="app__spinner" aria-hidden="true" />
+        {phase === 'compiling' ? '编译中…' : '执行中…'}
+      </span>
+    );
+  }
+
+  if (status === 'ready') {
+    return (
+      <span className="app__status app__status--ok">
+        ✓ {commandCount} 条命令 · {frameCount} 帧
+        {elapsedMs !== null && ` · ${elapsedMs} ms`}
+      </span>
+    );
+  }
+
+  if (status === 'error') {
+    return <span className="app__status app__status--fail">✕ 构建失败</span>;
+  }
+
+  return <span className="app__status app__status--idle">未运行</span>;
+}
 
 export default function App() {
   const error = useWorkspaceStore((s) => s.error);
   const status = useWorkspaceStore((s) => s.status);
   const file = useWorkspaceStore((s) => s.file);
-  const commandCount = useWorkspaceStore((s) => s.commandCount);
   const openFile = useWorkspaceStore((s) => s.openFile);
 
   const interpreter = usePlayerStore((s) => s.interpreter);
@@ -51,8 +90,16 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /** 点击错误 → 跳到出错行（若编辑器就绪）。 */
+  const jumpToError = useCallback(() => {
+    const view = getEditorView();
+    if (!view || error?.line === undefined) return;
+    revealLine(view, error.line);
+  }, [error]);
+
   const root = interpreter.rootObject;
   const currentLine = useMemo(() => chunks[cursor - 1]?.lineNumber, [chunks, cursor]);
+  const canJump = error?.line !== undefined;
 
   return (
     <div className="app">
@@ -62,11 +109,14 @@ export default function App() {
           <div>
             <h1 className="app__title">Algorithm Visualizer</h1>
             <p className="app__subtitle">
-              {file.name} · {commandCount} 条命令 · {chunks.length} 帧
+              {file.name}
               {currentLine !== undefined && ` · 第 ${currentLine + 1} 行`}
             </p>
           </div>
         </div>
+
+        <BuildSummary />
+
         <select
           className="app__select"
           defaultValue={algorithms[0]?.id}
@@ -85,14 +135,13 @@ export default function App() {
 
       {error && status === 'error' && (
         <div className="app__error" role="alert">
-          <strong>
-            {error.kind === 'compile'
-              ? '编译错误'
-              : error.kind === 'timeout'
-                ? '执行超时'
-                : '运行错误'}
-          </strong>
+          <strong>{ERROR_TITLES[error.kind] ?? '错误'}</strong>
           <pre>{error.message}</pre>
+          {canJump && (
+            <button className="app__error-link" onClick={jumpToError} type="button">
+              → 跳到第 {(error.line ?? 0) + 1} 行
+            </button>
+          )}
         </div>
       )}
 

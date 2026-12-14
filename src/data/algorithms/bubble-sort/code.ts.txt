@@ -1,9 +1,11 @@
 // 算法可视化示例：冒泡排序
 // 这里的 tracer 只是「记录调用」，画面由播放器按帧重放。
 
+// visualize {
 const arrayTracer = new Array1DTracer('数组');
 const logTracer = new LogTracer('控制台');
 Layout.setRoot(new VerticalLayout([arrayTracer, logTracer]));
+// }
 
 const array = [12, 5, 9, 3, 15, 1, 8, 6, 4, 11];
 arrayTracer.set(array);

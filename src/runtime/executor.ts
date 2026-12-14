@@ -29,9 +29,14 @@ export class ExecutionError extends Error {
   }
 }
 
+/** 执行阶段，用于给用户展示进度。 */
+export type ExecutePhase = 'compiling' | 'running';
+
 export interface ExecuteOptions {
   signal?: AbortSignal;
   timeoutMs?: number;
+  /** 阶段变化回调（编译 → 执行）。 */
+  onPhase?: (phase: ExecutePhase) => void;
 }
 
 export interface ExecuteResult {

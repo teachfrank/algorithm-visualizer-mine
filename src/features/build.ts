@@ -19,6 +19,9 @@ export interface BuildOptions {
 /**
  * 执行代码并把命令流加载到播放器。
  * 返回是否成功；失败时错误已写入 workspaceStore。
+ *
+ * 状态流转：building(compiling) → building(running) → ready | error
+ * 每一步都写进 store，播放器据此给出可见反馈（而不是「点了没反应」）。
  */
 export const build = async ({ code, language }: BuildOptions): Promise<boolean> => {
   const workspace = useWorkspaceStore.getState();
@@ -28,16 +31,25 @@ export const build = async ({ code, language }: BuildOptions): Promise<boolean> 
   const controller = new AbortController();
   currentController = controller;
 
+  const startedAt = performance.now();
+
   workspace.setStatus('building');
+  workspace.setPhase('compiling');
   workspace.setError(null);
   player.setPlaying(false);
 
   try {
-    const { commands } = await executor.execute(code, language, { signal: controller.signal });
+    const { commands } = await executor.execute(code, language, {
+      signal: controller.signal,
+      onPhase: (phase) => {
+        if (!controller.signal.aborted) useWorkspaceStore.getState().setPhase(phase);
+      },
+    });
     if (controller.signal.aborted) return false;
 
     const chunks = chunkCommands(commands);
-    workspace.setResult(commands);
+    useWorkspaceStore.getState().setResult(commands, chunks.length);
+    useWorkspaceStore.setState({ elapsedMs: Math.round(performance.now() - startedAt) });
     player.load(chunks);
     return true;
   } catch (error) {
@@ -47,7 +59,12 @@ export const build = async ({ code, language }: BuildOptions): Promise<boolean> 
       error instanceof ExecutionError
         ? error
         : new ExecutionError('runtime', error instanceof Error ? error.message : String(error));
-    workspace.setError({ kind: normalized.kind, message: normalized.message });
+    useWorkspaceStore.getState().setError({
+      kind: normalized.kind,
+      message: normalized.message,
+      line: normalized.line,
+      column: normalized.column,
+    });
     player.load([]);
     return false;
   } finally {

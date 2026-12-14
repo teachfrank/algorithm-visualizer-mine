@@ -45,8 +45,64 @@ const activeLineTheme = EditorView.baseTheme({
   },
 });
 
+/* ------------------------------------------------------------------ *
+ * 错误行标红（M3-5）
+ *
+ * 与「当前执行行」用两个独立的 StateField：一次 Build 失败时
+ * 两个高亮可能同时存在（上一帧的执行行 + 本次错误行），互不干扰。
+ * ------------------------------------------------------------------ */
+
+export const setErrorLine = StateEffect.define<number | null>();
+
+const errorLineDecoration = Decoration.line({ class: 'cm-error-line' });
+
+const errorLineField = StateField.define<DecorationSet>({
+  create: () => Decoration.none,
+  update(decorations, tr) {
+    decorations = decorations.map(tr.changes);
+    for (const effect of tr.effects) {
+      if (!effect.is(setErrorLine)) continue;
+      const line = effect.value;
+      if (line === null || line === undefined) {
+        decorations = Decoration.none;
+      } else {
+        const docLine = tr.state.doc.line(Math.min(line + 1, tr.state.doc.lines));
+        decorations = Decoration.set([errorLineDecoration.range(docLine.from)]);
+      }
+    }
+    return decorations;
+  },
+  provide: (field) => EditorView.decorations.from(field),
+});
+
+const errorLineTheme = EditorView.baseTheme({
+  '.cm-error-line': {
+    backgroundColor: 'rgba(241, 76, 76, 0.18)',
+    boxShadow: 'inset 3px 0 0 #f14c4c',
+  },
+  '.cm-error-line .cm-gutterElement': { color: '#ff8a8a' },
+});
+
+/**
+ * 滚动到指定行并高亮。
+ * `focus` 为 true 时把光标也移过去（用户点击错误 → 可以直接开始改）。
+ */
+export const revealLine = (view: EditorView, line: number, focus = true): void => {
+  const docLine = view.state.doc.line(Math.max(1, Math.min(line + 1, view.state.doc.lines)));
+  view.dispatch({
+    selection: { anchor: docLine.from },
+    effects: EditorView.scrollIntoView(docLine.from, { y: 'center' }),
+  });
+  if (focus) view.focus();
+};
+
 /** 只读的扩展集合（语言按需单独加载）。 */
-export const baseEditorExtensions = (): Extension[] => [activeLineField, activeLineTheme];
+export const baseEditorExtensions = (): Extension[] => [
+  activeLineField,
+  activeLineTheme,
+  errorLineField,
+  errorLineTheme,
+];
 
 /** 语言扩展（懒加载，避免把全部语法都塞进首屏）。 */
 export const loadLanguageExtension = async (language: SourceLanguage): Promise<Extension> => {
@@ -72,6 +128,9 @@ export const useActiveLine = (
 
 /** 语言扩展的 compartment，切换文件时重新配置。 */
 export const languageCompartment = new Compartment();
+
+/** 折叠规则的 compartment（M3-1 注入 tracer 注释块折叠）。 */
+export const foldCompartment = new Compartment();
 
 export const clampLine = (line: number, totalLines: number): number =>
   Math.max(0, Math.min(line, Math.max(0, totalLines - 1)));
