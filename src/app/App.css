@@ -165,12 +165,45 @@
 .app__body {
   flex: 1;
   min-height: 0;
+  /* 横向 Group 需要明确占满剩余空间，否则内部 Panel 会被内容撑开、溢出视口 */
+  width: 100%;
+  min-width: 0;
+  overflow: hidden;
 }
 
 .app__panel {
+  /* 关键：必须给明确宽度基准，否则子元素（画布/README）会把 Panel 撑到溢出，
+     导致左侧内容被裁掉一半（见 05-errors.md A-6） */
+  width: 100%;
+  height: 100%;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
+}
+
+/* Panel 内部只允许一层直接子元素填满，统一处理，避免每个视图各写一遍 */
+.app__panel > * {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  max-width: 100%;
+}
+
+/*
+ * 兜底：无论 react-resizable-panels 的 Panel 用 flex-basis 还是 width 定宽，
+ * 都不允许子内容把面板撑出容器。左侧面板被裁切就是这一条缺失导致的
+ * （见 05-errors.md A-6）。
+ */
+.app__body [data-panel] {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.app__body [data-panel] > * {
+  max-width: 100%;
+  max-height: 100%;
 }
 
 .app__resize-handle {

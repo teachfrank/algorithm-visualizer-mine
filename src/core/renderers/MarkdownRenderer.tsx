@@ -64,6 +64,29 @@ const renderInline = (text: string, keyPrefix: string): ReactNode[] => {
 export const isSafeHref = (href: string): boolean =>
   /^(https?:\/\/|mailto:|#|\/|\.\/|\.\.\/)/i.test(href.trim());
 
+const UNORDERED_RE = /^\s*[-*+]\s+/;
+const ORDERED_RE = /^\s*\d+[.)]\s+/;
+const FENCE_RE = /^```/;
+const HR_RE = /^\s*(-{3,}|\*{3,}|_{3,})\s*$/;
+const HEADING_RE = /^(#{1,6})\s+/;
+
+/**
+ * 这一行是否开启一个新的区块。
+ *
+ * 段落收集必须在这里停下，否则 `说明：` 后面紧跟的 `- 列表项`
+ * 会被当成段落的续行（这是修 README 列表不生效的关键）。
+ */
+export const isBlockStart = (line: string): boolean => {
+  const text = line.trim();
+  return (
+    FENCE_RE.test(text) ||
+    HR_RE.test(line) ||
+    HEADING_RE.test(line) ||
+    UNORDERED_RE.test(line) ||
+    ORDERED_RE.test(line)
+  );
+};
+
 /**
  * 把 Markdown 切成块并渲染。导出以便单独测试。
  */
@@ -73,19 +96,21 @@ export const renderMarkdown = (source: string): ReactNode[] => {
   let i = 0;
   let key = 0;
 
-  const push = (node: ReactNode): void => {
-    blocks.push(<div key={`b${key++}`}>{node}</div>);
-  };
-
   while (i < lines.length) {
     const line = lines[i];
 
+    // 空行
+    if (line.trim() === '') {
+      i++;
+      continue;
+    }
+
     // 代码块 ```lang
-    if (/^```/.test(line.trim())) {
+    if (FENCE_RE.test(line.trim())) {
       const lang = line.trim().slice(3).trim();
       const body: string[] = [];
       i++;
-      while (i < lines.length && !/^```/.test(lines[i].trim())) {
+      while (i < lines.length && !FENCE_RE.test(lines[i].trim())) {
         body.push(lines[i]);
         i++;
       }
@@ -99,27 +124,29 @@ export const renderMarkdown = (source: string): ReactNode[] => {
     }
 
     // 分隔线
-    if (/^\s*(-{3,}|\*{3,}|_{3,})\s*$/.test(line)) {
+    if (HR_RE.test(line)) {
       blocks.push(<hr key={`b${key++}`} />);
       i++;
       continue;
     }
 
     // 标题
-    const heading = /^(#{1,6})\s+(.*)$/.exec(line);
+    const heading = HEADING_RE.exec(line);
     if (heading) {
       const level = heading[1].length;
+      // 文档内部的 # 对应外层容器的 h2，避免和页面标题抢层级
       const Tag = `h${Math.min(level + 1, 6)}` as 'h2' | 'h3' | 'h4' | 'h5' | 'h6';
-      blocks.push(<Tag key={`b${key++}`}>{renderInline(heading[2], `h${key}`)}</Tag>);
+      const content = line.slice(heading[0].length);
+      blocks.push(<Tag key={`b${key++}`}>{renderInline(content, `h${key}`)}</Tag>);
       i++;
       continue;
     }
 
     // 无序列表
-    if (/^\s*[-*+]\s+/.test(line)) {
+    if (UNORDERED_RE.test(line)) {
       const items: string[] = [];
-      while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) {
-        items.push(lines[i].replace(/^\s*[-*+]\s+/, ''));
+      while (i < lines.length && UNORDERED_RE.test(lines[i])) {
+        items.push(lines[i].replace(UNORDERED_RE, ''));
         i++;
       }
       const itemKey = `ul${key++}`;
@@ -134,10 +161,10 @@ export const renderMarkdown = (source: string): ReactNode[] => {
     }
 
     // 有序列表
-    if (/^\s*\d+[.)]\s+/.test(line)) {
+    if (ORDERED_RE.test(line)) {
       const items: string[] = [];
-      while (i < lines.length && /^\s*\d+[.)]\s+/.test(lines[i])) {
-        items.push(lines[i].replace(/^\s*\d+[.)]\s+/, ''));
+      while (i < lines.length && ORDERED_RE.test(lines[i])) {
+        items.push(lines[i].replace(ORDERED_RE, ''));
         i++;
       }
       const itemKey = `ol${key++}`;
@@ -151,20 +178,19 @@ export const renderMarkdown = (source: string): ReactNode[] => {
       continue;
     }
 
-    // 空行
-    if (line.trim() === '') {
-      i++;
-      continue;
-    }
-
-    // 段落：连续非空行合并
+    // 段落：连续非空行合并，遇到其它块级语法就停
     const paragraph: string[] = [];
-    while (i < lines.length && lines[i].trim() !== '' && !/^```/.test(lines[i].trim())) {
+    while (i < lines.length && lines[i].trim() !== '' && !isBlockStart(lines[i])) {
       paragraph.push(lines[i]);
       i++;
     }
+    // 保险：一行都没吃到就直接跳过，避免死循环
+    if (paragraph.length === 0) {
+      i++;
+      continue;
+    }
     const text = paragraph.join(' ');
-    push(<p>{renderInline(text, `p${key}`)}</p>);
+    blocks.push(<p key={`b${key++}`}>{renderInline(text, `p${key}`)}</p>);
   }
 
   return blocks;
