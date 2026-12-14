@@ -107,7 +107,7 @@ M0 脚手架 ✅ ──► M1 协议+执行器 ✅ ──► M2 数组/日志+�
 
 ---
 
-## ★ M3 编辑器打磨（下一步）
+## ★ M3 编辑器打磨（进行中，4/5 完成）
 
 **目标**：编辑器体验对齐原项目。这是最容易看到效果、改动也最集中的一块。
 
@@ -115,30 +115,79 @@ M0 脚手架 ✅ ──► M1 协议+执行器 ✅ ──► M2 数组/日志+�
 
 | # | 状态 | 任务 | 说明 | 验收 |
 | --- | --- | --- | --- | --- |
-| 1 | ⬜ | **tracer 代码块自动折叠** | 识别 `// xxx {` … `// }` 形状的注释块（原项目约定），自动折叠成 `…`。用于藏起 `const tracer = new Array1DTracer(...)` 这类样板代码 | 打开示例，tracer 声明部分显示为折叠态，可展开 |
-| 2 | ⬜ | **多文件 Tab 栏** | 一个项目含多个文件：`code.ts`、`README.md`、`visualization.json`。切换 Tab 换编辑器内容与语言 | 能新建/切换/重命名/删除文件 |
-| 3 | ⬜ | **README 展示** | 选中 `.md` 文件时，可视化区显示渲染后的 Markdown 而不是代码 | 示例说明能正常显示 |
-| 4 | ⬜ | **Build 状态反馈** | 构建中按钮显示进度/禁用；成功提示"343 条命令 / 78 帧" | 点 Build 有明确反馈 |
-| 5 | ⬜ | **错误定位** | 编译错误点击后跳到对应行并标红 | 写错语法能定位到行 |
+| 1 | ✅ 2026-12-14 | **tracer 代码块自动折叠** | 识别 `// visualize { ` … `// }` 形状的注释块（原项目约定），自动折叠成 `…` | 打开示例，tracer 声明部分显示为折叠态，可展开 |
+| 2 | ✅ 2026-12-14 | **多文件 Tab 栏** | `code.ts`、`README.md` 等多文件；双击重命名、× 删除、+ 新建 | 能新建/切换/重命名/删除文件 |
+| 3 | ✅ 2026-12-14 | **README 展示** | 选中 `.md` 文件时，可视化区显示渲染后的 Markdown | 示例说明能正常显示 |
+| 4 | ✅ 2026-12-14 | **Build 状态反馈** | 按钮分「编译中…/执行中…」；顶部显示 `✓ 343 条命令 · 78 帧 · XX ms` 或 `✕ 构建失败` | 点 Build 有明确反馈 |
+| 5 | 🔨 | **错误定位** | 编译错误可点击跳到对应行并标红（代码已完成，**待浏览器验证**） | 写错语法能定位到行 |
 
 > 完成一项就把 ⬜ 改成 ✅ 并写上日期，例如：`✅ 2026-12-14`。
 > 本节底部追加「实施备注」，记录关键决策与踩坑。
 
+### 实施备注（2026-12-14，4/5 完成）
+
+**1. tracer 块自动折叠**
+- 新增 `src/features/editor/fold.ts`：`findFoldRange()` 只依赖 `EditorState`，是纯函数，
+  所以能脱离 DOM 单测（`fold.spec.ts`，11 条）。
+- **折叠范围从「开标记行尾」到「闭标记行尾」**，折叠后仍看得到 `// visualize {` 这一行，
+  否则用户不知道这里藏了什么（对齐 VS Code 的行为）。
+- 用 `foldService` 注入而不是 `foldAll`：后者会把所有函数体也折掉，体验很差。
+- **刻意不折普通注释块和函数体**，专门写了测试锁住，防止将来退化成 foldAll。
+- 第一版有空块判断 bug（拿 `line.from` 去比，应该比 `line.number`），
+  被 `fold.spec.ts` 的「空块不折叠」用例抓到——**先写测试的价值**。
+- 示例 `code.ts.txt` 改成原项目的 `// visualize {` 约定；改完原有 57 个测试全绿，
+  说明这几行注释没有影响行号映射（注释不会被记进命令流）。
+
+**2. 多文件 Tab 栏**
+- `workspaceStore` 从单 `file` 改为 `files: SourceFile[]` + `activeId`；
+  `SourceFile` 增加 `id`（重命名时保持不变，避免 React key 抖动）。
+- 新增 `getActiveFile(state)` 兜底：找不到就退回第一个，**保证永远非空**。
+- 切换文件时**清空 error**，否则会拿 A 文件的错误行去标 B 文件（很容易漏的坑）。
+- 新建文件后直接进入重命名态，省一次点击。
+
+**3. README 展示**
+- `MarkdownRenderer` 从「纯文本」升级为真渲染，**手写轻量解析器，不引入第三方库**：
+  首屏已 678 kB，再加 markdown-it 不划算；算法说明也只用得到标题/列表/代码块。
+- **安全**：不渲染原始 HTML；链接只放行 `http/https/mailto/#` 与相对路径，
+  专门测了 `<script>` 与 `javascript:` 两种注入。
+- 新增 `@codemirror/lang-markdown`、`@codemirror/lang-json`（懒加载，不进首屏）。
+
+**4. Build 状态反馈**
+- `ExecuteOptions` 增加 `onPhase` 回调，执行器在「编译 → 执行」切换时通知；
+  `workspaceStore` 增加 `phase`、`frameCount`、`elapsedMs`。
+- Build 按钮文案随阶段变化；顶部状态胶囊显示编译/执行中（带旋转指示器，
+  并尊重 `prefers-reduced-motion`）。
+- 记录 `elapsedMs`，便于后续判断「是不是变慢了」。
+
+**5. 错误定位（代码完成，待验证）**
+- `workspaceStore.error` 从 `{kind,message}` 扩展出 `line`/`column`；
+  `build()` 之前把 `ExecutionError` 的位置信息丢了，现在完整透传。
+- 新增 `editorViewStore` 单独持有 `EditorView`，避免 `workspaceStore` 依赖 CodeMirror 类型。
+- 错误行用独立 `StateField`（`cm-error-line`），与「当前执行行」互不干扰——
+  两者可能同时存在。
+- 错误面板下有「→ 跳到第 N 行」按钮，点击后滚动居中并把光标移过去。
+
+**测试**：57 → 88（新增 fold 11、workspace/markdown 20）
+
+**未验证项**：折叠的实际效果、Tab 交互、README 渲染观感、错误跳转，
+均**未在浏览器中验证**（沙箱无法启动浏览器），需人工确认。
+
 ### 涉及文件
 
 ```
-src/features/editor/CodeEditor.tsx      # 折叠逻辑、多文件切换
+src/features/editor/CodeEditor.tsx      # 折叠、多文件、错误行同步
 src/features/editor/fold.ts             # 新增：注释块折叠
-src/features/editor/tabs/               # 新增：Tab 栏
+src/features/editor/tabs/FileTabs.tsx   # 新增：Tab 栏
 src/stores/workspaceStore.ts            # files: SourceFile[] 替代单文件
-src/core/renderers/MarkdownRenderer.tsx # 从纯文本升级为真 Markdown 渲染
+src/stores/editorViewStore.ts           # 新增：EditorView 引用
+src/core/renderers/MarkdownRenderer.tsx # 纯文本 → 真 Markdown 渲染
 ```
 
 ### 开工前
 
 ```bash
 git status              # 确认干净
-npm run test            # 确认 57 个测试是绿的
+npm run test            # 确认测试是绿的
 npm run dev             # 起服务
 ```
 

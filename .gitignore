@@ -40,6 +40,10 @@ pnpm-debug.log*
 Thumbs.db
 *.suo
 *.sw?
-# °ü¹ÜÀíÆ÷»º´æ£¨É³ÏäÏÂÖØ¶¨Ïòµ½¹¤×÷Çø£©
+
+# åŒ…ç®¡ç†å™¨ç¼“å­˜ï¼ˆæ²™ç®±ä¸‹é‡å®šå‘åˆ°å·¥ä½œåŒºï¼‰
 .npm-cache/
 .npm-tmp/
+
+# ä¾èµ–é”å®šæ–‡ä»¶ï¼ˆä»¥ pnpm-lock.yaml / package.json ä¸ºå‡†ï¼‰
+package-lock.json

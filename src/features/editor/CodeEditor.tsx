@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { EditorView, keymap } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap, indentWithTab } from '@codemirror/commands';
 import {
@@ -16,7 +16,7 @@ import { tags as t } from '@lezer/highlight';
 import { oneDark } from '@codemirror/theme-one-dark';
 import type { Extension } from '@codemirror/state';
 import { usePlayerStore } from '@/stores/playerStore';
-import { useWorkspaceStore } from '@/stores/workspaceStore';
+import { useWorkspaceStore, getActiveFile, isRunnable } from '@/stores/workspaceStore';
 import { useEditorViewStore } from '@/stores/editorViewStore';
 import { build } from '@/features/build';
 import {
@@ -30,6 +30,7 @@ import {
 } from './highlight';
 import { tracerCompletions } from './completions';
 import { tracerFoldExtension, foldTracerBlocks } from './fold';
+import { FileTabs } from './tabs/FileTabs';
 import './editor.css';
 
 const highlightStyle = HighlightStyle.define([
@@ -65,20 +66,22 @@ const foldAllTracerBlocks = (view: EditorView): number => {
 };
 
 /**
- * 代码编辑器（CodeMirror 6）。
+ * 代码编辑器（CodeMirror 6）+ 文件 Tab 栏。
  *
  * 关键行为：
  *  - 内容由 workspaceStore 单向控制（编辑器 → store → 编辑器，避免循环回写）；
  *  - 播放到某一帧时，高亮该帧对应的源码行；
  *  - 编译失败时，标红出错行（workspaceStore.error.line）；
- *  - 每次「文件切换」重新加载语言扩展与折叠规则；
+ *  - 切换 Tab 时换语言扩展、换内容、重置折叠；
  *  - 编辑器实例登记到 editorViewStore，供错误跳转等外部功能使用。
  */
 export function CodeEditor() {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
+  /** 当前编辑器里装载的是哪个文件，用于区分「切文件」与「同一文件内容被外部改动」 */
+  const loadedFileId = useRef<string | null>(null);
 
-  const file = useWorkspaceStore((s) => s.file);
+  const file = useWorkspaceStore((s) => getActiveFile(s));
   const setContent = useWorkspaceStore((s) => s.setContent);
   const lineNumber = usePlayerStore((s) => s.lineNumber);
   const errorLine = useWorkspaceStore((s) => s.error?.line);
@@ -104,7 +107,10 @@ export function CodeEditor() {
           preventDefault: true,
           run: () => {
             const state = useWorkspaceStore.getState();
-            void build({ code: state.file.content, language: state.file.language });
+            const active = getActiveFile(state);
+            // 只有可执行文件才 Build；.md / .json 触发时什么都不做
+            if (!isRunnable(active.language)) return true;
+            void build({ code: active.content, language: active.language });
             return true;
           },
         },
@@ -125,8 +131,11 @@ export function CodeEditor() {
       }),
     ];
 
+    const initial = getActiveFile(useWorkspaceStore.getState());
+    loadedFileId.current = initial.id;
+
     const view = new EditorView({
-      doc: useWorkspaceStore.getState().file.content,
+      doc: initial.content,
       extensions,
       parent: hostRef.current,
     });
@@ -146,19 +155,18 @@ export function CodeEditor() {
     };
   }, [setContent, setView]);
 
-  // 文件切换：换语言扩展 + 换折叠规则
+  // 语言（或文件）变化：换语言扩展 + 换折叠规则
   const language = file.language;
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
     let cancelled = false;
     void loadLanguageExtension(language).then((extension) => {
-      if (cancelled) return;
+      if (cancelled || viewRef.current !== view) return;
+      // 只有可编译的语言才启用 tracer 块折叠
+      const foldExt = isRunnable(language) ? tracerFoldExtension : [];
       view.dispatch({
-        effects: [
-          languageCompartment.reconfigure(extension),
-          foldCompartment.reconfigure(language === 'ts' || language === 'js' ? tracerFoldExtension : []),
-        ],
+        effects: [languageCompartment.reconfigure(extension), foldCompartment.reconfigure(foldExt)],
       });
     });
     return () => {
@@ -166,20 +174,27 @@ export function CodeEditor() {
     };
   }, [language]);
 
-  // 外部改变内容（如打开示例算法）：换内容 + 自动折叠 tracer 块
+  // 切换文件 / 内容被外部改写
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
-    if (view.state.doc.toString() === file.content) return;
-    // 先把已有折叠全部展开，否则换文件后旧的折叠位置会错乱
-    unfoldCode(view);
+    const switched = loadedFileId.current !== file.id;
+    if (!switched && view.state.doc.toString() === file.content) return;
+
+    loadedFileId.current = file.id;
+
+    // 换文件：先把旧内容的折叠展开，否则折叠位置会错乱
+    if (switched) unfoldCode(view);
     view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: file.content } });
+
     // 折叠要在内容落定、视图完成一次测量之后执行
     requestAnimationFrame(() => {
       if (viewRef.current !== view) return;
       foldAllTracerBlocks(view);
+      // 换文件后滚回顶部
+      if (switched) view.dispatch({ effects: EditorView.scrollIntoView(0) });
     });
-  }, [file.content]);
+  }, [file.id, file.content]);
 
   useActiveLine(viewRef, lineNumber);
 
@@ -190,5 +205,12 @@ export function CodeEditor() {
     view.dispatch({ effects: setErrorLine.of(errorLine ?? null) });
   }, [errorLine]);
 
-  return <div className="editor" ref={hostRef} />;
+  const ready = useMemo(() => isRunnable(file.language), [file.language]);
+
+  return (
+    <div className="editor-host">
+      <FileTabs />
+      <div className={`editor${ready ? '' : ' editor--static'}`} ref={hostRef} />
+    </div>
+  );
 }

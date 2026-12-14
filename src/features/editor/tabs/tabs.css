@@ -1,0 +1,119 @@
+.tabs {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  height: 34px;
+  flex: none;
+  padding: 0 6px;
+  background: #181818;
+  border-bottom: 1px solid var(--av-border);
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: thin;
+}
+
+.tabs__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 8px 0 11px;
+  max-width: 190px;
+  font-size: 12.5px;
+  font-family: var(--av-font-mono);
+  color: var(--av-text-dim);
+  background: transparent;
+  border: 1px solid transparent;
+  border-bottom: none;
+  border-top-left-radius: 6px;
+  border-top-right-radius: 6px;
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+  position: relative;
+  top: 1px;
+  transition: background 120ms ease, color 120ms ease;
+}
+
+.tabs__item:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--av-text);
+}
+
+.tabs__item--active {
+  background: #1e1e1e;
+  border-color: var(--av-border);
+  color: #e6edf3;
+}
+
+/* 激活标签下方压住分隔线，做出「连到编辑器」的观感 */
+.tabs__item--active::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -1px;
+  height: 1px;
+  background: #1e1e1e;
+}
+
+.tabs__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.tabs__rename {
+  min-width: 90px;
+  width: 100%;
+  padding: 1px 4px;
+  font: inherit;
+  color: var(--av-text);
+  background: #0d0d0d;
+  border: 1px solid var(--av-accent);
+  border-radius: 3px;
+  outline: none;
+}
+
+.tabs__close {
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  padding: 0;
+  flex: none;
+  font-size: 14px;
+  line-height: 1;
+  color: var(--av-text-dim);
+  background: transparent;
+  border: none;
+  border-radius: 3px;
+  cursor: pointer;
+}
+
+.tabs__close:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.14);
+  color: #ff8a8a;
+}
+
+.tabs__close:disabled {
+  opacity: 0.25;
+  cursor: not-allowed;
+}
+
+.tabs__new {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  margin: 4px 0;
+  flex: none;
+  font-size: 16px;
+  color: var(--av-text-dim);
+  background: transparent;
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.tabs__new:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--av-text);
+}

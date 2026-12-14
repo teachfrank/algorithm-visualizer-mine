@@ -94,6 +94,31 @@
 
 ---
 
+## A-5　改文档时把 `.gitignore` 写坏了，还差点提交
+
+**现象**（2026-12-14，M3 期间）：为了加一条 `package-lock.json` 忽略规则，
+`.gitignore` 里的中文注释变成 `# 棨ɳ...`，整个文件变成非法 UTF-8。
+
+**原因**：踩了 **C-4 的老坑**——用 PowerShell 的 `Get-Content`/`Set-Content` 往返改写文件，
+编码被转成 GBK。**这条规矩早就写在本文件里了，我还是犯了。**
+
+**为什么会犯**：当时想的是「就改一行注释，很快」，跳过了「用 `write` 工具或 Node 显式 utf8」
+这条规矩。**图省事是复发的唯一原因。**
+
+**怎么修**：从 `git checkout` 恢复，再用 `write` 工具整文件重写。
+
+**代价**：多花了 8 轮工具调用，还差点把损坏的文件提交上去。
+
+**以后怎么防**：
+- **任何含中文的文件，一律用 `write` 工具或 Node `writeFileSync(path, text, 'utf8')` 写。**
+  PowerShell 只用于「读」（`Get-Content -Raw` 查看）和 git 操作。
+- 改完含中文的文件，**立刻验一次**：`([regex]::Matches($t,'\uFFFD')).Count` 必须是 0。
+- 这个检查值得做成脚本，下次做。
+
+**复发次数**：1（**违反了自己写下的 C-4**）
+
+---
+
 # B. 逻辑类：能跑，但结果是错的
 
 ## B-1　`Array1DTracer` 被记录成 `Tracer`
@@ -154,6 +179,26 @@
 
 ---
 
+## B-4　空块判断写错，靠测试才抓到
+
+**现象**（2026-12-14）：折叠功能的「空块不折叠」用例失败，
+`// visualize {` 紧跟 `// }` 时仍然报告了一个折叠范围。
+
+**原因**：判断空块时拿 `line.from`（闭标记行的**起始偏移**）去和开标记行的 `to` 比较；
+两行相邻时 `line.from` 恰好大于开标记行的 `to`，判断永远不成立。
+正确做法是比较**行号**：`line.number === lineNumber + 1`。
+
+**怎么修**：改用行号比较。
+
+**以后怎么防**：
+- 涉及「第几行」的判断，**直接比行号**，别绕到偏移量上——
+  偏移和行号混用是这类 off-by-one 的经典来源。
+- 这条 bug 是**写测试时先写出来的用例**抓到的，不是我事后想起来的。
+
+**复发次数**：0
+
+---
+
 # C. 环境类：工具链与沙箱
 
 ## C-1　pnpm 完全不可用
@@ -185,7 +230,7 @@
 
 **现象**：`wasmURL only works in the browser`、`Invariant violation: new TextEncoder()`、`self is not defined`。
 
-**修法**（三件套，缺一不可）：
+**修法**（四件套，缺一不可）：
 1. vitest alias：`esbuild-wasm → node_modules/esbuild-wasm/lib/browser.js`
 2. `conditions: ['browser', ...]`
 3. `src/test/setup.ts` 里 `(globalThis as any).self ??= globalThis`
@@ -195,13 +240,20 @@
 
 ---
 
-## C-4　PowerShell 读写把文件编码搞坏
+## C-4　PowerShell 读写把文件编码搞坏 ⚠️已复发一次
 
-**现象**：中文注释变成乱码。
+**现象**：中文注释变成乱码 / 文件变成非法 UTF-8（`read` 工具直接报 "invalid UTF-8 text"）。
 
-**原因**：`Get-Content` / `Set-Content` 往返一次，编码被转换。
+**原因**：`Get-Content` / `Set-Content` 往返一次，编码被转换（默认 GBK）。
 
-**结论**：**绝不用 PowerShell 读写源码文件**。写文件用 `write` 工具，或者 Node 脚本 + 显式 `utf8`。读文件用 `read` 工具。
+**结论**：**绝不用 PowerShell 读写含中文的文件。**
+
+**正确做法**：
+- 写：`write` 工具，或 Node `writeFileSync(path, text, 'utf8')`。
+- 读：`read` 工具，或 Node `readFileSync(path, 'utf8')`。
+- 校验：`([regex]::Matches($t,'\uFFFD')).Count` 必须为 0。
+
+**复发记录**：2026-12-14 改 `.gitignore` 时又踩了一次（见 A-5）。
 
 ---
 
@@ -220,6 +272,35 @@
 **原因**：仓库没配用户身份。
 
 **修法**：`git config user.name "AV Mine"` + `git config user.email "av-mine@localhost"`（仓库级，不污染全局）。
+
+---
+
+## C-7　代码里用 `error -replace` 改文件，反而引入新旧混合乱码
+
+**现象**（2026-12-14）：修 `.gitignore` 时，先把文件按 UTF-8 解码、再按 GBK 写回，
+结果**一部分行正常、一部分行变乱码**，`git diff` 里同时出现新旧两种损坏。
+
+**原因**：这类「读进来再写回去」的操作，只要某一环的编码猜错，
+就会把原本正常的行也一起毁掉。而且损坏是**静默的**——命令返回成功。
+
+**以后怎么防**：
+- **文件坏了就整个重写，不要做局部正则修补。** 局部修补会把问题从一行扩散到多行。
+- 重写前先 `git checkout -- <file>` 拿到干净的基线，避免在损坏物上叠加修改。
+- 写完立刻验 `\uFFFD` 计数 + `git diff` 看一眼 diff 里有没有意料之外的行。
+
+**复发次数**：0
+
+---
+
+## C-8　Node 里 `execSync` 被沙箱拒绝
+
+**现象**：脚本里 `execSync('git show ...')` 报 `spawnSync cmd.exe EPERM`。
+
+**原因**：沙箱禁止任何子进程创建，Node 的 `child_process` 同样受限（不只是 pnpm）。
+
+**以后怎么防**：
+- **Node 脚本里不要调用 `child_process`**：需要 git 内容就用工具命令导出到临时文件再读。
+- 这也是为什么测试跑 `node node_modules/vitest/vitest.mjs run` 而不是 `npx` / `pnpm`。
 
 ---
 
@@ -247,6 +328,13 @@ B-3 行号差几行、B-2 只在 build 后出错——这类错误比崩溃恶�
 A-2 那个 `Promise` 永远不 settle 的 bug，如果我一开始就加超时，它会以「10 秒后报错」的形式暴露，
 而不是以「点了没反应」的形式。**任何异步流程都要有超时和可见的失败路径。**
 
+## 教训 5：写下来的规矩，要能被自己执行
+
+A-5 / C-4 这条「不要用 PowerShell 改含中文的文件」早就写在这里了，
+我在 M3 里还是犯了。**规矩写了不执行，等于没写。**
+
+对策：把能自动化的检查自动化（编码校验脚本），别指望「下次注意」。
+
 ---
 
 ## 更新记录
@@ -254,3 +342,4 @@ A-2 那个 `Promise` 永远不 settle 的 bug，如果我一开始就加超时�
 | 日期 | 内容 |
 | --- | --- |
 | 2026-12-13 | 初版：整理 M0–M2 期间的全部错误，共 6 类 13 条 |
+| 2026-12-14 | 追加 M3 期间的 4 条：A-5 编码复发、B-4 空块判断、C-7 局部修补扩散乱码、C-8 Node 子进程受限；新增教训 5 |

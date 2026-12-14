@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { usePlayerStore } from '@/stores/playerStore';
-import { useWorkspaceStore } from '@/stores/workspaceStore';
+import { useWorkspaceStore, getActiveFile, isRunnable } from '@/stores/workspaceStore';
 import { build } from '@/features/build';
 import './player.css';
 
@@ -11,7 +11,8 @@ import './player.css';
 export function Player() {
   const { chunks, cursor, playing, speed, setCursor, next, setPlaying, setSpeed } =
     usePlayerStore();
-  const { file, status, phase } = useWorkspaceStore();
+  const { status, phase } = useWorkspaceStore();
+  const runnable = useWorkspaceStore((s) => isRunnable(getActiveFile(s).language));
   const timer = useRef<number | null>(null);
 
   const total = chunks.length;
@@ -49,7 +50,10 @@ export function Player() {
   }, [playing]);
 
   const handleBuild = async () => {
-    const ok = await build({ code: file.content, language: file.language });
+    const active = getActiveFile(useWorkspaceStore.getState());
+    // .md / .json 这类文件不能运行，按钮已是禁用态，这里再兜一层
+    if (!isRunnable(active.language)) return;
+    const ok = await build({ code: active.content, language: active.language });
     if (ok) usePlayerStore.getState().next();
   };
 
@@ -65,8 +69,8 @@ export function Player() {
       <button
         className="btn btn--primary"
         onClick={handleBuild}
-        disabled={building}
-        title="运行代码并生成可视化（Ctrl+Enter）"
+        disabled={building || !runnable}
+        title={runnable ? '运行代码并生成可视化（Ctrl+Enter）' : '当前文件不可运行（只有 .ts/.js 可以）'}
       >
         {buildLabel}
       </button>

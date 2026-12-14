@@ -9,12 +9,14 @@
 | M0 脚手架 | ✅ 完成 | — |
 | M1 协议 + 执行器 | ✅ 完成 | `m1-protocol` / `m1-executor` |
 | M2 数组/日志渲染 + 播放器 + 编辑器 | ✅ 完成 | `m2-array-log` |
-| **M3 编辑器打磨（折叠、Tab、多文件）** | ★ **下一步** | — |
+| **M3 编辑器打磨（折叠、Tab、多文件、错误定位）** | ★ **4/5 完成** | — |
 | M4 图 / 树布局 / 散点 / 图表 | ⬜ 待办 | — |
 | M5 本地库 / 导入导出 / 分享 | ⬜ 待办 | — |
 | M6 打磨与部署 | ⬜ 待办 | — |
 
-## 已实现（M2 完成时）
+## 已实现
+
+### M2 完成时
 
 - **命令协议**：`Command` / `Chunk`、按 `delay` 切帧、前进增量重放 / 后退全量重放。
 - **执行器**：`compiler.worker`（esbuild-wasm 转译 + 打包 + sourcemap）→ `runner.worker`（隔离执行 + 命令收集）。
@@ -24,9 +26,17 @@
 - **播放器**：Build / Play / Pause / 上一帧 / 下一帧 / 进度条 / 速度（指数）/ 帧计数。
 - **编辑器**：CodeMirror 6 + 暗色主题 + **当前执行行高亮** + Tracer API 自动补全 + `Ctrl+Enter` 构建。
 - **示例**：冒泡排序（343 条命令 / 78 帧）。
-- **测试**：57 个（协议 15、解释器 10、栈解析 6、管线 10、执行器 6、渲染 10）。
 
-## 两个关键设计决策（踩坑后的结论）
+### M3 新增（2026-12-14）
+
+- **多文件工作区**：`files: SourceFile[]` + `activeId`，Tab 栏支持新建 / 切换 / 双击重命名 / 删除。
+- **tracer 块自动折叠**：`// visualize {` … `// }` 约定，纯函数 `findFoldRange()` + 单测。
+- **Markdown 渲染**：手写轻量解析器（标题 / 列表 / 代码块 / 行内样式 / 链接），
+  不渲染原始 HTML，链接协议白名单。
+- **Build 状态反馈**：`onPhase` 回调 → 顶部状态胶囊（编译中 / 执行中 / ✓ 命令数·帧数·耗时 / ✕ 失败）。
+- **编译错误定位**：`ExecutionError` 的 `line` / `column` 透传到 store，编辑器标红 + 点击跳转。
+
+## 关键设计决策（踩坑后的结论）
 
 ### 1. Tracer 类名由 `new.target` 决定
 
@@ -64,9 +74,22 @@
 现在编译逻辑抽在 `src/runtime/compile.ts`，worker 只做消息收发，
 测试直接调用同一个 `compileUserCode`——测试覆盖的就是线上那条路径。
 
+### 4. 折叠用 `foldService`，不用 `foldAll`
+
+`foldAll` 会把函数体一起折掉，体验很差。我们要的是**只折自己认识的块**：
+`findFoldRange()` 是纯函数（只依赖 `EditorState`），既能被 `foldService` 调用，
+也能脱离 DOM 单测——这是「先写测试」能抓到 bug 的前提（空块判断就栽在这上面）。
+
+### 5. Markdown 用手写解析器，不引第三方库
+
+首屏已经 678 kB，再加 markdown-it 不划算；算法说明只用得到标题 / 列表 / 代码块 / 行内代码。
+代价是**必须自己做安全**：不渲染原始 HTML，链接只放行 `http/https/mailto/#` 与相对路径。
+这两条都有测试锁住。
+
 ## 环境注意事项
 
 - pnpm 在此沙箱下无法完成收尾（会 spawn 子进程，被拒），**实测可用 `npm --prefix . install --ignore-scripts`**。
+- 装新依赖时 npm 的默认缓存目录不可写，需加 `--cache .npm-cache`。
 - `.npmrc` 里设置了 `ignore-scripts=true` 与本地 store/cache 目录，避免写入用户全局目录。
 - `public/esbuild.wasm` 不入库，由 `postinstall`（或 `npm run copy-wasm`）从 `node_modules/esbuild-wasm` 复制。
   若浏览器报「编译器未初始化：缺少 wasmURL」，先确认这个文件存在。

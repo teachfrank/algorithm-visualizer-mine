@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { EditorView, Decoration, type DecorationSet } from '@codemirror/view';
 import { Compartment, StateEffect, StateField, type Extension } from '@codemirror/state';
-import type { SourceLanguage } from '@/runtime/executor';
+import type { FileLanguage } from '@/stores/workspaceStore';
 
 /**
  * 当前执行行高亮。
@@ -105,9 +105,20 @@ export const baseEditorExtensions = (): Extension[] => [
 ];
 
 /** 语言扩展（懒加载，避免把全部语法都塞进首屏）。 */
-export const loadLanguageExtension = async (language: SourceLanguage): Promise<Extension> => {
+export const loadLanguageExtension = async (language: FileLanguage): Promise<Extension> => {
+  if (language === 'md') {
+    const { markdown } = await import('@codemirror/lang-markdown');
+    return markdown();
+  }
+  if (language === 'json') {
+    const { json } = await import('@codemirror/lang-json');
+    return json();
+  }
   const { javascript } = await import('@codemirror/lang-javascript');
-  return javascript({ typescript: language === 'ts' || language === 'tsx', jsx: language === 'tsx' || language === 'jsx' });
+  return javascript({
+    typescript: language === 'ts' || language === 'tsx',
+    jsx: language === 'tsx' || language === 'jsx',
+  });
 };
 
 /** 订阅「行高亮」的 hook：把 store 里的行号推给编辑器。 */

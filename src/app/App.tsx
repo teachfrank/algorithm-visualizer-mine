@@ -4,8 +4,9 @@ import { Player } from '@/features/player/Player';
 import { CodeEditor } from '@/features/editor/CodeEditor';
 import { revealLine } from '@/features/editor/highlight';
 import { VisualizationCanvas } from '@/core/renderers/VisualizationCanvas';
+import { renderMarkdown } from '@/core/renderers/MarkdownRenderer';
 import { usePlayerStore } from '@/stores/playerStore';
-import { useWorkspaceStore, type WorkspaceError } from '@/stores/workspaceStore';
+import { useWorkspaceStore, getActiveFile, type WorkspaceError } from '@/stores/workspaceStore';
 import { getEditorView } from '@/stores/editorViewStore';
 import { algorithms } from '@/data/catalog';
 import { build } from '@/features/build';
@@ -22,7 +23,11 @@ const ERROR_TITLES: Record<WorkspaceError['kind'], string> = {
 
 /** 顶部状态栏里的构建结果摘要。 */
 function BuildSummary() {
-  const { status, phase, commandCount, frameCount, elapsedMs } = useWorkspaceStore();
+  const status = useWorkspaceStore((s) => s.status);
+  const phase = useWorkspaceStore((s) => s.phase);
+  const commandCount = useWorkspaceStore((s) => s.commandCount);
+  const frameCount = useWorkspaceStore((s) => s.frameCount);
+  const elapsedMs = useWorkspaceStore((s) => s.elapsedMs);
 
   if (status === 'building') {
     return (
@@ -49,42 +54,49 @@ function BuildSummary() {
   return <span className="app__status app__status--idle">未运行</span>;
 }
 
+/** 选中 .md 文件时的说明视图（M3-3）。 */
+function ReadmeView({ content }: { content: string }) {
+  const blocks = useMemo(() => renderMarkdown(content), [content]);
+  return (
+    <div className="readme">
+      <div className="readme__inner markdown-body">{blocks}</div>
+    </div>
+  );
+}
+
 export default function App() {
   const error = useWorkspaceStore((s) => s.error);
   const status = useWorkspaceStore((s) => s.status);
-  const file = useWorkspaceStore((s) => s.file);
-  const openFile = useWorkspaceStore((s) => s.openFile);
+  const file = useWorkspaceStore((s) => getActiveFile(s));
+  const loadProject = useWorkspaceStore((s) => s.loadProject);
 
   const interpreter = usePlayerStore((s) => s.interpreter);
   const version = usePlayerStore((s) => s.version);
   const chunks = usePlayerStore((s) => s.chunks);
   const cursor = usePlayerStore((s) => s.cursor);
 
-  const runNow = useCallback(
-    (code: string, language: Parameters<typeof build>[0]['language']) => {
-      void build({ code, language }).then((ok) => {
-        // Build 成功后自动推进一帧，避免用户看到空白画布
-        if (ok) usePlayerStore.getState().next();
-      });
-    },
-    [],
-  );
+  const runNow = useCallback((code: string, language: Parameters<typeof build>[0]['language']) => {
+    void build({ code, language }).then((ok) => {
+      // Build 成功后自动推进一帧，避免用户看到空白画布
+      if (ok) usePlayerStore.getState().next();
+    });
+  }, []);
 
   const loadAlgorithm = useCallback(
     (id: string) => {
       const entry = algorithms.find((a) => a.id === id);
       if (!entry) return;
-      openFile({ name: `${entry.id}.ts`, language: entry.language, content: entry.code });
+      loadProject(entry.files, 'code.ts');
       runNow(entry.code, entry.language);
     },
-    [openFile, runNow],
+    [loadProject, runNow],
   );
 
   // 首次打开：加载第一个示例并自动 Build
   useEffect(() => {
     const first = algorithms[0];
     if (!first) return;
-    openFile({ name: `${first.id}.ts`, language: first.language, content: first.code });
+    loadProject(first.files, 'code.ts');
     runNow(first.code, first.language);
     // 只在挂载时执行一次
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -100,6 +112,7 @@ export default function App() {
   const root = interpreter.rootObject;
   const currentLine = useMemo(() => chunks[cursor - 1]?.lineNumber, [chunks, cursor]);
   const canJump = error?.line !== undefined;
+  const showReadme = file.language === 'md';
 
   return (
     <div className="app">
@@ -147,7 +160,11 @@ export default function App() {
 
       <Group orientation="horizontal" className="app__body" id="av-main-layout">
         <Panel defaultSize={42} minSize={20} className="app__panel">
-          <VisualizationCanvas root={root} version={version} />
+          {showReadme ? (
+            <ReadmeView content={file.content} />
+          ) : (
+            <VisualizationCanvas root={root} version={version} />
+          )}
         </Panel>
         <Separator className="app__resize-handle" />
         <Panel defaultSize={58} minSize={20} className="app__panel">
