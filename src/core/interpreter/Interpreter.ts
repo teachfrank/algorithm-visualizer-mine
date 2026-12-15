@@ -11,6 +11,7 @@ import { Array1DTracer } from '../tracers/Array1DTracer';
 import { Array2DTracer } from '../tracers/Array2DTracer';
 import { LogTracer } from '../tracers/LogTracer';
 import { MarkdownTracer } from '../tracers/MarkdownTracer';
+import { GraphTracer } from '../tracers/GraphTracer';
 import { HorizontalLayout, VerticalLayout } from '../layouts';
 import type { TraceLayout, TraceObject } from './types';
 
@@ -29,6 +30,7 @@ const CREATORS: Record<string, Creator> = {
   Array2DTracer: (key, args) => new Array2DTracer(key, titleOf(args)),
   LogTracer: (key, args) => new LogTracer(key, titleOf(args)),
   MarkdownTracer: (key, args) => new MarkdownTracer(key, titleOf(args)),
+  GraphTracer: (key, args) => new GraphTracer(key, titleOf(args)),
   HorizontalLayout: (key) => new HorizontalLayout(key),
   VerticalLayout: (key) => new VerticalLayout(key),
 };
