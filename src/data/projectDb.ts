@@ -46,8 +46,13 @@ export const listProjects = async (): Promise<ProjectSummary[]> => {
       fileCount: row.files.length,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
+      isSample: row.isSample === true,
     }))
-    .sort((a, b) => b.updatedAt - a.updatedAt);
+    // 示例永远置顶；同类之间按最近修改倒序
+    .sort((a, b) => {
+      if (a.isSample !== b.isSample) return a.isSample ? -1 : 1;
+      return b.updatedAt - a.updatedAt;
+    });
 };
 
 /** 读一个完整项目。 */
@@ -66,6 +71,77 @@ export const createProject = async (title = '未命名项目'): Promise<number> 
     updatedAt: now,
   } as StoredProject);
   return id as number;
+};
+
+/**
+ * 把内置算法写成一条项目记录（打上 isSample 标记）。
+ *
+ * 返回值是新建的 id。
+ */
+export const createSampleProject = async (
+  title: string,
+  files: readonly { name: string; content: string }[],
+  activeFileName?: string,
+): Promise<number> => {
+  const { normalizeProject } = await import('@/data/projectTypes');
+  const data = normalizeProject({
+    title,
+    files: files.map((f) => ({ name: f.name, content: f.content })),
+    activeFileName,
+  });
+  const now = Date.now();
+  const id = await getDb().projects.add({
+    ...data,
+    createdAt: now,
+    updatedAt: now,
+    isSample: true,
+  } as StoredProject);
+  return id as number;
+};
+
+/** 找出所有示例项目。 */
+export const listSampleProjects = async (): Promise<ProjectSummary[]> => {
+  const rows = await getDb().projects.toArray();
+  return rows
+    .filter((row) => row.isSample === true)
+    .map((row) => ({
+      id: row.id!,
+      title: row.title,
+      fileCount: row.files.length,
+      createdAt: row.createdAt,
+      updatedAt: row.updatedAt,
+      isSample: true,
+    }));
+};
+
+/**
+ * 确保示例项目已写入数据库（只在第一次访问时执行）。
+ *
+ * 用 localStorage 记一个标记，避免每次刷新都重复创建。
+ * 如果用户把示例删了，标记仍在 → 不会自动重建（尊重用户的选择）。
+ */
+export const ensureSampleProjects = async (
+  samples: readonly { title: string; files: { name: string; content: string }[]; activeFileName?: string }[],
+): Promise<void> => {
+  const FLAG = 'av-mine:samples-seeded';
+  try {
+    if (localStorage.getItem(FLAG) === '1') return;
+  } catch {
+    // localStorage 不可用（隐私模式等）→ 降级为每次都检查
+  }
+
+  const existing = await listSampleProjects();
+  if (existing.length === 0) {
+    for (const sample of samples) {
+      await createSampleProject(sample.title, sample.files, sample.activeFileName);
+    }
+  }
+
+  try {
+    localStorage.setItem(FLAG, '1');
+  } catch {
+    // 忽略：下次会重新检查，但已有示例时不会重复创建
+  }
 };
 
 /** 保存（id 存在则更新，否则新建）。返回 id。 */

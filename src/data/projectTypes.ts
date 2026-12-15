@@ -34,6 +34,14 @@ export interface StoredProject extends ProjectData {
   id?: number;
   createdAt: number;
   updatedAt: number;
+  /**
+   * 是否为内置示例（2026-12-15 需求）。
+   *
+   * 示例会被当作真实项目存进库，这样能打开/复制/删除；
+   * 但它在列表里置顶，且「全选」默认不勾它——
+   * 避免用户想清理自己的项目时把示例一起删掉。
+   */
+  isSample?: boolean;
 }
 
 /** 项目列表用的轻量视图（不含文件内容，避免一次性读出所有源码）。 */
@@ -43,6 +51,8 @@ export interface ProjectSummary {
   fileCount: number;
   createdAt: number;
   updatedAt: number;
+  /** 是否为内置示例（列表里置顶显示）。 */
+  isSample: boolean;
 }
 
 /** 新建空项目的默认内容。 */

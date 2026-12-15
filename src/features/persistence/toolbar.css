@@ -120,3 +120,100 @@
   white-space: nowrap;
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
 }
+/* ---------- 自动保存开关（2026-12-15） ---------- */
+
+.toolbar__switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 8px 3px 4px;
+  border-radius: 5px;
+  border: 1px solid var(--av-border);
+  cursor: pointer;
+  user-select: none;
+  transition: border-color 120ms ease, background 120ms ease;
+}
+
+.toolbar__switch:hover {
+  border-color: var(--av-text-dim);
+}
+
+.toolbar__switch--on {
+  border-color: rgba(96, 200, 120, 0.5);
+  background: rgba(96, 200, 120, 0.08);
+}
+
+/* 真正的 checkbox 藏起来，但保持可访问性 */
+.toolbar__switch-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.toolbar__switch-track {
+  position: relative;
+  display: inline-block;
+  width: 26px;
+  height: 14px;
+  flex: none;
+  border-radius: 999px;
+  background: #3c3c3c;
+  transition: background 140ms ease;
+}
+
+.toolbar__switch--on .toolbar__switch-track {
+  background: #4faa63;
+}
+
+.toolbar__switch-thumb {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: #d4d4d4;
+  transition: transform 140ms ease, background 140ms ease;
+}
+
+.toolbar__switch--on .toolbar__switch-thumb {
+  transform: translateX(12px);
+  background: #fff;
+}
+
+.toolbar__switch-label {
+  font-size: 11.5px;
+  color: var(--av-text-dim);
+  white-space: nowrap;
+}
+
+.toolbar__switch--on .toolbar__switch-label {
+  color: #7fd88f;
+}
+
+/* 键盘聚焦时给个可见提示 */
+.toolbar__switch-input:focus-visible + .toolbar__switch-track {
+  outline: 2px solid var(--av-accent);
+  outline-offset: 2px;
+}
+
+/* ---------- 示例项目标记（2026-12-15） ---------- */
+
+.projects__sample-badge {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 5px;
+  border-radius: 3px;
+  font-size: 10px;
+  font-weight: 400;
+  color: #f6c177;
+  background: rgba(246, 193, 119, 0.16);
+  border: 1px solid rgba(246, 193, 119, 0.3);
+  vertical-align: middle;
+}
+
+.projects__item--sample {
+  background: rgba(246, 193, 119, 0.04);
+}

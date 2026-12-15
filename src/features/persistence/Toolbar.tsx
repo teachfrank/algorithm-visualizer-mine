@@ -16,6 +16,8 @@ export function Toolbar({ onShowProjects }: { onShowProjects: () => void }) {
   const lastSavedAt = useProjectStore((s) => s.lastSavedAt);
   const saveError = useProjectStore((s) => s.saveError);
   const readOnly = useProjectStore((s) => s.readOnly);
+  const autoSave = useProjectStore((s) => s.autoSave);
+  const setAutoSave = useProjectStore((s) => s.setAutoSave);
 
   const [editingTitle, setEditingTitle] = useState(false);
   const [draft, setDraft] = useState(title);
@@ -109,6 +111,25 @@ export function Toolbar({ onShowProjects }: { onShowProjects: () => void }) {
       <div className="toolbar__actions">
         {!readOnly && (
           <>
+            {/* 自动保存开关（默认关闭） */}
+            <label
+              className={`toolbar__switch${autoSave ? ' toolbar__switch--on' : ''}`}
+              title={autoSave ? '自动保存已开启：编辑后 3 秒自动保存' : '自动保存已关闭：请手动点「保存」'}
+            >
+              <input
+                type="checkbox"
+                className="toolbar__switch-input"
+                checked={autoSave}
+                onChange={(e) => {
+                  setAutoSave(e.target.checked);
+                  showToast(e.target.checked ? '已开启自动保存' : '已关闭自动保存，请手动保存');
+                }}
+              />
+              <span className="toolbar__switch-track" aria-hidden="true">
+                <span className="toolbar__switch-thumb" />
+              </span>
+              <span className="toolbar__switch-label">自动保存</span>
+            </label>
             <button type="button" className="toolbar__btn" onClick={() => void handleSave()}>
               保存
             </button>

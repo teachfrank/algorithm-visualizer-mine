@@ -113,8 +113,17 @@ export function ProjectList({ onOpened }: { onOpened: () => void }) {
     void refresh();
   }, [refresh]);
 
-  const allSelected = projects.length > 0 && selected.size === projects.length;
-  const someSelected = selected.size > 0 && !allSelected;
+  /**
+   * 「全选」的范围：**排除示例项目**（2026-12-15 需求）。
+   *
+   * 示例可以手动勾选删除，但全选默认不带它——
+   * 用户想清理自己的项目时，不该顺手把示例也清掉。
+   */
+  const selectableProjects = useMemo(() => projects.filter((p) => !p.isSample), [projects]);
+  const allSelected =
+    selectableProjects.length > 0 && selectableProjects.every((p) => selected.has(p.id));
+  const someSelected =
+    selectableProjects.some((p) => selected.has(p.id)) && !allSelected;
 
   /** 当前项目被删掉后，重置成"未关联"状态。 */
   const resetIfCurrentRemoved = useCallback((removedIds: readonly number[]) => {
@@ -260,7 +269,7 @@ export function ProjectList({ onOpened }: { onOpened: () => void }) {
   };
 
   const toggleAll = (): void => {
-    setSelected(allSelected ? new Set() : new Set(projects.map((p) => p.id)));
+    setSelected(allSelected ? new Set() : new Set(selectableProjects.map((p) => p.id)));
   };
 
   const selectedTitles = useMemo(
@@ -335,17 +344,30 @@ export function ProjectList({ onOpened }: { onOpened: () => void }) {
         <>
           {/* 全选栏 */}
           <div className="projects__select-all">
-            <label className="projects__checkbox">
+            <label
+              className={`projects__checkbox${selectableProjects.length === 0 ? ' projects__checkbox--disabled' : ''}`}
+              title={
+                selectableProjects.length === 0
+                  ? '没有可批量选择的项目（示例不参与全选）'
+                  : '全选不会勾选示例项目'
+              }
+            >
               <input
                 type="checkbox"
                 checked={allSelected}
+                disabled={selectableProjects.length === 0}
                 ref={(el) => {
                   if (el) el.indeterminate = someSelected;
                 }}
                 onChange={toggleAll}
-                aria-label="全选"
+                aria-label="全选（不含示例）"
               />
-              <span>{allSelected ? '取消全选' : '全选'}</span>
+              <span>
+                {allSelected ? '取消全选' : '全选'}
+                {selectableProjects.length > 0 && (
+                  <span className="projects__select-hint">（不含示例）</span>
+                )}
+              </span>
             </label>
           </div>
 
@@ -358,7 +380,7 @@ export function ProjectList({ onOpened }: { onOpened: () => void }) {
                   key={project.id}
                   className={`projects__item${active ? ' projects__item--active' : ''}${
                     checked ? ' projects__item--checked' : ''
-                  }`}
+                  }${project.isSample ? ' projects__item--sample' : ''}`}
                 >
                   <label className="projects__checkbox projects__checkbox--item">
                     <input
@@ -391,6 +413,11 @@ export function ProjectList({ onOpened }: { onOpened: () => void }) {
                         title="点击打开"
                       >
                         {project.title}
+                        {project.isSample && (
+                          <span className="projects__sample-badge" title="内置示例项目">
+                            示例
+                          </span>
+                        )}
                         {active && <span className="projects__badge">当前</span>}
                       </button>
                     )}

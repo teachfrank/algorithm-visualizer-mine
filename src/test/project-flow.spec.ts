@@ -106,21 +106,42 @@ describe('debounce 行为', () => {
     vi.useRealTimers();
   });
 
-  it('★ 连续多次 scheduleSave 只应保留一次 pending', async () => {
-    const { scheduleSave, cancelScheduledSave, SAVE_DEBOUNCE_MS } = await import(
-      '@/stores/projectStore'
-    );
+  it('★ 自动保存默认关闭时，scheduleSave 不安排写盘', async () => {
+    localStorage.removeItem('av-mine:autosave');
+    const { useProjectStore, scheduleSave } = await import('@/stores/projectStore');
+
+    expect(useProjectStore.getState().autoSave).toBe(false);
 
     const spy = vi.spyOn(globalThis, 'setTimeout');
     scheduleSave();
     scheduleSave();
     scheduleSave();
 
-    // 每次都应清掉上一次的 timer 再设新的，所以最终只有一个活跃 timer
-    const activeCalls = spy.mock.calls.length;
-    expect(activeCalls).toBeGreaterThanOrEqual(3);
+    // 关闭状态下只标记 dirty，不应创建任何 timer
+    expect(spy).not.toHaveBeenCalled();
+    expect(useProjectStore.getState().saveState).toBe('dirty');
+
+    spy.mockRestore();
+  });
+
+  it('★ 打开自动保存后才安排 debounce 写盘', async () => {
+    localStorage.removeItem('av-mine:autosave');
+    const { useProjectStore, scheduleSave, cancelScheduledSave, SAVE_DEBOUNCE_MS } = await import(
+      '@/stores/projectStore'
+    );
+
+    useProjectStore.getState().setAutoSave(true);
+
+    const spy = vi.spyOn(globalThis, 'setTimeout');
+    scheduleSave();
+    scheduleSave();
+    scheduleSave();
+
+    // 每次都会清掉上一个再设新的 → 有多次 setTimeout 调用
+    expect(spy.mock.calls.length).toBeGreaterThanOrEqual(3);
 
     cancelScheduledSave();
+    useProjectStore.getState().setAutoSave(false);
     spy.mockRestore();
     expect(SAVE_DEBOUNCE_MS).toBe(3000);
   });

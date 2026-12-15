@@ -30,6 +30,16 @@ interface ProjectState {
   saveError: string | null;
   /** 只读模式（打开分享链接时） */
   readOnly: boolean;
+  /**
+   * 自动保存开关（2026-12-15 需求：默认关闭）。
+   *
+   * 关闭时只在用户手动点「保存」时才写盘；
+   * 打开后编辑 3 秒自动保存，且页面关闭时强制落盘。
+   *
+   * 开关状态存在 localStorage，刷新后保持。
+   */
+  autoSave: boolean;
+  setAutoSave: (enabled: boolean) => void;
 
   setProject: (id: number | null, title: string) => void;
   setTitle: (title: string) => void;
@@ -38,13 +48,32 @@ interface ProjectState {
   markDirty: () => void;
 }
 
-export const useProjectStore = create<ProjectState>((set) => ({
+/** 读取持久化的自动保存开关（默认关闭）。 */
+const readAutoSaveFlag = (): boolean => {
+  try {
+    return localStorage.getItem('av-mine:autosave') === '1';
+  } catch {
+    return false;
+  }
+};
+
+/** 写入自动保存开关。 */
+const writeAutoSaveFlag = (enabled: boolean): void => {
+  try {
+    localStorage.setItem('av-mine:autosave', enabled ? '1' : '0');
+  } catch {
+    // 隐私模式下 localStorage 可能不可用，忽略即可
+  }
+};
+
+export const useProjectStore = create<ProjectState>((set, get) => ({
   projectId: null,
   title: '未命名项目',
   saveState: 'idle',
   lastSavedAt: null,
   saveError: null,
   readOnly: false,
+  autoSave: readAutoSaveFlag(),
 
   setProject: (id, title) =>
     set({ projectId: id, title, saveState: 'idle', saveError: null, lastSavedAt: null }),
@@ -56,6 +85,14 @@ export const useProjectStore = create<ProjectState>((set) => ({
   setReadOnly: (readOnly) => set({ readOnly }),
 
   markDirty: () => set((s) => (s.readOnly ? s : { saveState: 'dirty' })),
+
+  setAutoSave: (enabled) => {
+    writeAutoSaveFlag(enabled);
+    set({ autoSave: enabled });
+    // 关掉自动保存时，如果还有挂起的保存，取消它
+    if (!enabled) cancelScheduledSave();
+    else if (get().saveState === 'dirty') scheduleSave();
+  },
 }));
 
 /** 从 workspace 收集当前项目数据（存盘格式）。 */
@@ -126,6 +163,13 @@ export const saveNow = async (): Promise<void> => {
 export const scheduleSave = (): void => {
   const state = useProjectStore.getState();
   if (state.readOnly) return;
+
+  // 自动保存关闭时只标记"未保存"，不安排写盘
+  if (!state.autoSave) {
+    state.markDirty();
+    return;
+  }
+
   state.markDirty();
   if (saveTimer !== null) clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {

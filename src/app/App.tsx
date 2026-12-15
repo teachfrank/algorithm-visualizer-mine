@@ -134,8 +134,27 @@ export default function App() {
 
     const first = algorithms[0];
     if (!first) return;
+
+    // 先把示例写成真实项目（只在第一次访问时做），
+    // 这样它们会出现在项目列表里，可打开/复制/删除。
+    void (async () => {
+      try {
+        const { ensureSampleProjects } = await import('@/data/projectDb');
+        await ensureSampleProjects([
+          {
+            title: '示例1',
+            files: first.files,
+            activeFileName: 'code.ts',
+          },
+        ]);
+      } catch (error) {
+        // 落库失败不影响正常使用（只是列表里没有示例）
+        console.warn('示例项目初始化失败', error);
+      }
+    })();
+
     loadProject(first.files, 'code.ts');
-    useProjectStore.getState().setProject(null, first.title);
+    useProjectStore.getState().setProject(null, '示例1');
     runNow(first.code, first.language);
     // 只在挂载时执行一次
     // eslint-disable-next-line react-hooks/exhaustive-deps

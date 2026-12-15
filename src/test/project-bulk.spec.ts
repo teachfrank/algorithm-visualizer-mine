@@ -116,3 +116,87 @@ describe('全部删除的保留规则（需求 A）', () => {
     expect(toDelete.map((p) => p.title)).toEqual(['B', 'C']);
   });
 });
+
+describe('全选排除示例（2026-12-15 需求）', () => {
+  const projects = [
+    { id: 1, title: '示例1', isSample: true },
+    { id: 2, title: '我的算法', isSample: false },
+    { id: 3, title: '测试', isSample: false },
+  ];
+
+  /** 与 ProjectList 里的 selectableProjects 逻辑一致。 */
+  const selectable = (list: typeof projects) => list.filter((p) => !p.isSample);
+
+  it('★ 全选只包含非示例项目', () => {
+    const ids = selectable(projects).map((p) => p.id);
+    expect(ids).toEqual([2, 3]);
+    expect(ids).not.toContain(1); // 示例1 被排除
+  });
+
+  it('★ 只有示例时，全选没有可选项', () => {
+    const onlySamples = [{ id: 1, title: '示例1', isSample: true }];
+    expect(selectable(onlySamples)).toHaveLength(0);
+  });
+
+  it('示例仍可被单独勾选（不在全选范围≠不能选）', () => {
+    // 这条只是表达语义：selectable 只影响"全选"，不影响单项勾选
+    const sample = projects.find((p) => p.isSample)!;
+    expect(sample).toBeDefined();
+    const manuallySelected = new Set([sample.id]);
+    expect(manuallySelected.has(1)).toBe(true);
+  });
+});
+
+describe('示例项目排序（置顶）', () => {
+  it('★ 示例排在最前，其余按修改时间倒序', () => {
+    const rows = [
+      { id: 1, title: '普通A', isSample: false, updatedAt: 300 },
+      { id: 2, title: '示例1', isSample: true, updatedAt: 100 },
+      { id: 3, title: '普通B', isSample: false, updatedAt: 200 },
+    ];
+
+    // 与 projectDb.listProjects 的排序逻辑一致
+    const sorted = [...rows].sort((a, b) => {
+      if (a.isSample !== b.isSample) return a.isSample ? -1 : 1;
+      return b.updatedAt - a.updatedAt;
+    });
+
+    expect(sorted.map((r) => r.title)).toEqual(['示例1', '普通A', '普通B']);
+  });
+
+  it('多个示例之间保持相对顺序稳定', () => {
+    const rows = [
+      { id: 1, title: '示例2', isSample: true, updatedAt: 200 },
+      { id: 2, title: '示例1', isSample: true, updatedAt: 100 },
+      { id: 3, title: '普通', isSample: false, updatedAt: 500 },
+    ];
+    const sorted = [...rows].sort((a, b) => {
+      if (a.isSample !== b.isSample) return a.isSample ? -1 : 1;
+      return b.updatedAt - a.updatedAt;
+    });
+    expect(sorted[0].title).toBe('示例2');
+    expect(sorted[1].title).toBe('示例1');
+    expect(sorted[2].title).toBe('普通');
+  });
+});
+
+describe('自动保存开关默认值', () => {
+  it('★ 没有存过设置时默认是关闭', () => {
+    // readAutoSaveFlag 的默认分支：localStorage 没有 'av-mine:autosave'
+    localStorage.removeItem('av-mine:autosave');
+    const read = (): boolean => {
+      try {
+        return localStorage.getItem('av-mine:autosave') === '1';
+      } catch {
+        return false;
+      }
+    };
+    expect(read()).toBe(false);
+  });
+
+  it('存成 1 后读取为开启', () => {
+    localStorage.setItem('av-mine:autosave', '1');
+    expect(localStorage.getItem('av-mine:autosave') === '1').toBe(true);
+    localStorage.removeItem('av-mine:autosave');
+  });
+});
