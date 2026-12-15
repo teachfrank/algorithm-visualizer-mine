@@ -4,12 +4,16 @@ import { Array2DTracer } from '@/core/tracers/Array2DTracer';
 import { LogTracer } from '@/core/tracers/LogTracer';
 import { MarkdownTracer } from '@/core/tracers/MarkdownTracer';
 import { GraphTracer } from '@/core/tracers/GraphTracer';
+import { ChartTracer } from '@/core/tracers/ChartTracer';
+import { ScatterTracer } from '@/core/tracers/ScatterTracer';
 import { Array1DTracerRenderer } from './Array1DRenderer';
 import { Array2DTracerRenderer } from './Array2DRenderer';
 import { LayoutRenderer } from './LayoutRenderer';
 import { LogRenderer } from './LogRenderer';
 import { MarkdownRenderer } from './MarkdownRenderer';
 import { GraphRenderer } from './GraphRenderer';
+import { ChartRenderer } from './ChartRenderer';
+import { ScatterRenderer } from './ScatterRenderer';
 import type { RendererComponent } from './registry';
 
 /**
@@ -28,6 +32,8 @@ export const resolveRenderer = (object: TraceObject): RendererComponent => {
   if (object instanceof LogTracer) return LogRenderer;
   if (object instanceof MarkdownTracer) return MarkdownRenderer;
   if (object instanceof GraphTracer) return GraphRenderer;
+  if (object instanceof ChartTracer) return ChartRenderer;
+  if (object instanceof ScatterTracer) return ScatterRenderer;
   return MarkdownRenderer;
 };
 

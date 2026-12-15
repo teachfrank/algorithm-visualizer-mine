@@ -412,3 +412,101 @@
   color: var(--av-text);
   border-color: var(--av-text-dim);
 }
+
+/* ---------- 柱状图（M4-6） ---------- */
+
+.chart-body {
+  padding: 4px 8px 8px;
+}
+
+.chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 4px;
+  height: 100%;
+  min-height: 120px;
+}
+
+.chart__column {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+}
+
+.chart__bar-area {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+}
+
+.chart__value {
+  font-size: 10px;
+  font-family: var(--av-font-mono);
+  color: var(--av-text-dim);
+  margin-bottom: 2px;
+  white-space: nowrap;
+}
+
+.chart__bar {
+  width: 100%;
+  max-width: 40px;
+  border-radius: 3px 3px 0 0;
+  background: linear-gradient(180deg, #4e9cf5, #2b6cb0);
+  transition: height 160ms ease, background 160ms ease;
+  min-height: 2px;
+}
+
+.chart__bar--highlighted {
+  background: linear-gradient(180deg, #f6c177, #d69e2e);
+}
+
+.chart__bar--negative {
+  border-radius: 0 0 3px 3px;
+  background: linear-gradient(180deg, #e53e3e, #9b2c2c);
+}
+
+.chart__index {
+  font-size: 9.5px;
+  font-family: var(--av-font-mono);
+  color: #5a5a5a;
+  margin-top: 3px;
+  user-select: none;
+}
+
+.chart__note {
+  margin: 4px 0 0;
+  font-size: 11px;
+  color: var(--av-text-dim);
+  text-align: center;
+}
+
+/* ---------- 散点图（M4-7） ---------- */
+
+.scatter-svg {
+  display: block;
+}
+
+.scatter-axis {
+  stroke: #4a5568;
+  stroke-width: 1;
+}
+
+.scatter-point {
+  fill: #4e9cf5;
+  stroke: #1f4e79;
+  stroke-width: 1;
+}
+
+.scatter-line {
+  stroke: #f6c177;
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}

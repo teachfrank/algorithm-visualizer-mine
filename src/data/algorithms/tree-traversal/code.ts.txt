@@ -1,0 +1,78 @@
+// 算法可视化示例：二叉树前序遍历
+// 树形布局下展示递归的进入与回溯。
+
+// visualize {
+const graphTracer = new GraphTracer('二叉树');
+const logTracer = new LogTracer('控制台');
+Layout.setRoot(new VerticalLayout([graphTracer, logTracer]));
+// }
+
+// 一个 7 节点的完全二叉树，编号即层序
+//        0
+//      /   \
+//     1     2
+//    / \   / \
+//   3   4 5   6
+const EDGES = [
+  [0, 1], [0, 2],
+  [1, 3], [1, 4],
+  [2, 5], [2, 6],
+];
+
+const N = 7;
+graphTracer.directed(false);
+graphTracer.addNodes(N);
+graphTracer.addEdges(EDGES);
+graphTracer.layoutTree(0);
+
+const children = Array.from({ length: N }, () => []);
+for (const [parent, child] of EDGES) children[parent].push(child);
+
+logTracer.println('构造了一棵 7 节点的完全二叉树');
+Tracer.delay();
+
+const order = [];
+
+const preorder = (node, depth) => {
+  if (node === undefined) return;
+
+  graphTracer.visit(node);
+  order.push(node);
+  logTracer.println(`${'  '.repeat(depth)}访问 ${node}`);
+  Tracer.delay();
+
+  for (const child of children[node]) {
+    graphTracer.selectEdge(node, child);
+    Tracer.delay();
+    preorder(child, depth + 1);
+    graphTracer.deselectEdge(node, child);
+  }
+
+  graphTracer.leave(node);
+};
+
+preorder(0, 0);
+
+logTracer.println(`前序遍历结果：${order.join(' → ')}`);
+Tracer.delay();
+
+// 再用中序遍历展示一次，结果应当是有序的
+order.length = 0;
+const inorder = (node, depth) => {
+  if (node === undefined) return;
+
+  const kids = children[node];
+  if (kids[0] !== undefined) inorder(kids[0], depth + 1);
+
+  graphTracer.visit(node);
+  order.push(node);
+  logTracer.println(`${'  '.repeat(depth)}访问 ${node}`);
+  Tracer.delay();
+  graphTracer.leave(node);
+
+  if (kids[1] !== undefined) inorder(kids[1], depth + 1);
+};
+
+inorder(0, 0);
+logTracer.println(`中序遍历结果：${order.join(' → ')}`);
+Tracer.delay();

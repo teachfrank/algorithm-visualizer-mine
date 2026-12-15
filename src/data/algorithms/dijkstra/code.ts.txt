@@ -1,0 +1,78 @@
+// 算法可视化示例：Dijkstra 最短路径
+// 加权有向图，用"松弛"更新最短距离，展示节点权重的变化。
+
+// visualize {
+const graphTracer = new GraphTracer('加权图');
+const logTracer = new LogTracer('控制台');
+Layout.setRoot(new VerticalLayout([graphTracer, logTracer]));
+// }
+
+// [起点, 终点, 权重]
+const EDGES = [
+  [0, 1, 4], [0, 2, 1],
+  [2, 1, 2], [1, 3, 5],
+  [2, 3, 8], [3, 4, 3],
+  [2, 4, 10],
+];
+
+const N = 5;
+graphTracer.directed(true);
+graphTracer.weighted(true);
+graphTracer.addNodes(N);
+for (const [a, b, w] of EDGES) graphTracer.addEdge(a, b, w);
+graphTracer.layoutCircle();
+
+const adjacency = Array.from({ length: N }, () => []);
+for (const [a, b, w] of EDGES) adjacency[a].push({ to: b, w });
+
+logTracer.println('有向加权图，从节点 0 求到各点的最短距离');
+Tracer.delay();
+
+const INF = Infinity;
+const dist = new Array(N).fill(INF);
+const done = new Array(N).fill(false);
+dist[0] = 0;
+
+// 把距离显示在节点旁边
+for (let i = 0; i < N; i++) {
+  graphTracer.setNodeWeight(i, i === 0 ? 0 : -1);
+}
+Tracer.delay();
+
+for (let round = 0; round < N; round++) {
+  // 挑出未完成里距离最小的
+  let current = -1;
+  for (let i = 0; i < N; i++) {
+    if (!done[i] && dist[i] < INF && (current === -1 || dist[i] < dist[current])) current = i;
+  }
+  if (current === -1) break;
+
+  done[current] = true;
+  graphTracer.select(current);
+  graphTracer.setNodeWeight(current, dist[current]);
+  logTracer.println(`选出节点 ${current}，当前距离 ${dist[current]}`);
+  Tracer.delay();
+
+  for (const { to, w } of adjacency[current]) {
+    if (done[to]) continue;
+    const candidate = dist[current] + w;
+    graphTracer.selectEdge(current, to);
+    if (candidate < dist[to]) {
+      const before = dist[to] === INF ? '∞' : dist[to];
+      dist[to] = candidate;
+      graphTracer.setNodeWeight(to, candidate);
+      logTracer.println(`  松弛 ${current}→${to}：${before} 变成 ${candidate}`);
+    } else {
+      logTracer.println(`  ${current}→${to} 不会更短（${candidate} ≥ ${dist[to]}）`);
+    }
+    Tracer.delay();
+    graphTracer.deselectEdge(current, to);
+  }
+
+  graphTracer.deselect(current);
+  graphTracer.visit(current);
+}
+
+const result = dist.map((d, i) => `${i}:${d === INF ? '∞' : d}`).join('  ');
+logTracer.println(`最短距离：${result}`);
+Tracer.delay();

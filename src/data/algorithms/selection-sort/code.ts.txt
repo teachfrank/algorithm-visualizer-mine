@@ -1,0 +1,64 @@
+// 算法可视化示例：选择排序（柱状图）
+// 演示数组与柱状图的联动：arrayTracer.chart(chartTracer)
+
+// visualize {
+const arrayTracer = new Array1DTracer('数组');
+const chartTracer = new ChartTracer('柱状图');
+const logTracer = new LogTracer('控制台');
+Layout.setRoot(new VerticalLayout([arrayTracer, chartTracer, logTracer]));
+// }
+
+const array = [29, 10, 14, 37, 13, 5, 22];
+arrayTracer.set(array);
+// 关键：把数组数据同步到柱状图
+arrayTracer.chart(chartTracer);
+
+logTracer.println(`初始数组：[${array.join(', ')}]`);
+Tracer.delay();
+
+const n = array.length;
+for (let i = 0; i < n - 1; i++) {
+  let minIndex = i;
+  arrayTracer.select(minIndex);
+  chartTracer.highlight(minIndex);
+  logTracer.println(`第 ${i + 1} 轮：假设最小值在位置 ${minIndex}`);
+  Tracer.delay();
+
+  for (let j = i + 1; j < n; j++) {
+    arrayTracer.select(j);
+    chartTracer.highlight(j);
+    Tracer.delay();
+
+    if (array[j] < array[minIndex]) {
+      arrayTracer.deselect(minIndex);
+      chartTracer.dehighlight(minIndex);
+      minIndex = j;
+      logTracer.println(`  发现更小的 ${array[j]}（位置 ${j}）`);
+    } else {
+      arrayTracer.deselect(j);
+      chartTracer.dehighlight(j);
+    }
+    Tracer.delay();
+  }
+
+  if (minIndex !== i) {
+    const temp = array[i];
+    array[i] = array[minIndex];
+    array[minIndex] = temp;
+
+    arrayTracer.patch(i, array[i]);
+    arrayTracer.patch(minIndex, array[minIndex]);
+    arrayTracer.set(array);
+    arrayTracer.chart(chartTracer);
+    logTracer.println(`  交换位置 ${i} 与 ${minIndex} → [${array.join(', ')}]`);
+    Tracer.delay();
+    arrayTracer.depatch(i);
+    arrayTracer.depatch(minIndex);
+  }
+
+  arrayTracer.deselect(minIndex);
+  chartTracer.dehighlight(minIndex);
+}
+
+logTracer.println('排序完成！');
+Tracer.delay();

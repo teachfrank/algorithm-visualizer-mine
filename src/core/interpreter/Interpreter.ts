@@ -12,6 +12,8 @@ import { Array2DTracer } from '../tracers/Array2DTracer';
 import { LogTracer } from '../tracers/LogTracer';
 import { MarkdownTracer } from '../tracers/MarkdownTracer';
 import { GraphTracer } from '../tracers/GraphTracer';
+import { ChartTracer } from '../tracers/ChartTracer';
+import { ScatterTracer } from '../tracers/ScatterTracer';
 import { HorizontalLayout, VerticalLayout } from '../layouts';
 import type { TraceLayout, TraceObject } from './types';
 
@@ -31,6 +33,8 @@ const CREATORS: Record<string, Creator> = {
   LogTracer: (key, args) => new LogTracer(key, titleOf(args)),
   MarkdownTracer: (key, args) => new MarkdownTracer(key, titleOf(args)),
   GraphTracer: (key, args) => new GraphTracer(key, titleOf(args)),
+  ChartTracer: (key, args) => new ChartTracer(key, titleOf(args)),
+  ScatterTracer: (key, args) => new ScatterTracer(key, titleOf(args)),
   HorizontalLayout: (key) => new HorizontalLayout(key),
   VerticalLayout: (key) => new VerticalLayout(key),
 };
@@ -130,6 +134,19 @@ export class Interpreter {
         return { ok: true, changed: true };
       }
 
+      // 3.5) 数组 → 图表联动（M4-6）
+      // arrayTracer.chart(chartTracer) 记录的参数是 ChartTracer 的 key，
+      // 这里把数组当前值同步过去。每帧重放时都会重新同步，所以跳帧也正确。
+      if (method === 'chart') {
+        const chartKey = typeof args[0] === 'string' ? args[0] : null;
+        const chart = chartKey ? this.objects.get(chartKey) : undefined;
+        if (chart instanceof ChartTracer) {
+          const values = extractNumbers(target);
+          if (values) chart.set(values);
+        }
+        return { ok: true, changed: true };
+      }
+
       const fn = (target as unknown as Record<string, unknown>)[method];
       if (typeof fn !== 'function') {
         return { ok: false, error: `对象 ${key} 没有方法 ${method}`, changed: false };
@@ -177,4 +194,28 @@ export const walk = (object: TraceObject | null, visit: (o: TraceObject) => void
   if (isLayout(object)) {
     for (const child of object.children) walk(child, visit);
   }
+};
+/**
+ * 从 tracer 上取出「一维数值数组」，供 chart 联动使用。
+ *
+ * 只认 Array1D / Array2D 的单行数据；取不到就返回 null（不做任何同步）。
+ */
+const extractNumbers = (target: unknown): number[] | null => {
+  const record = target as { values?: unknown; data?: unknown };
+  // Array1DTracer 有 values getter
+  if (Array.isArray(record.values)) {
+    return record.values.map((v) => {
+      const n = Number(v);
+      return Number.isFinite(n) ? n : 1;
+    });
+  }
+  // Array2DTracer 直接取第一行
+  if (Array.isArray(record.data) && Array.isArray(record.data[0])) {
+    const row = record.data[0] as { value?: unknown }[];
+    return row.map((cell) => {
+      const n = Number(cell?.value);
+      return Number.isFinite(n) ? n : 1;
+    });
+  }
+  return null;
 };

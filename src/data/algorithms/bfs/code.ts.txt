@@ -1,0 +1,65 @@
+// 算法可视化示例：广度优先搜索（BFS）
+// 从节点 0 出发，逐层访问，展示队列的扩展过程。
+
+// visualize {
+const graphTracer = new GraphTracer('图');
+const logTracer = new LogTracer('控制台');
+Layout.setRoot(new VerticalLayout([graphTracer, logTracer]));
+// }
+
+// 一个 8 节点的无向图
+const EDGES = [
+  [0, 1], [0, 2],
+  [1, 3], [1, 4],
+  [2, 5], [2, 6],
+  [3, 7], [4, 7],
+];
+
+graphTracer.directed(false);
+graphTracer.addNodes(8);
+graphTracer.addEdges(EDGES);
+graphTracer.layoutTree(0);
+
+const adjacency = Array.from({ length: 8 }, () => []);
+for (const [a, b] of EDGES) {
+  adjacency[a].push(b);
+  adjacency[b].push(a);
+}
+
+logTracer.println('图已建好：0-1, 0-2, 1-3, 1-4, 2-5, 2-6, 3-7, 4-7');
+Tracer.delay();
+
+const start = 0;
+const visited = new Array(8).fill(false);
+const order = [];
+
+graphTracer.select(start);
+logTracer.println(`从节点 ${start} 开始 BFS`);
+Tracer.delay();
+
+const queue = [start];
+visited[start] = true;
+
+while (queue.length > 0) {
+  const current = queue.shift();
+  order.push(current);
+
+  graphTracer.deselect(current);
+  graphTracer.visit(current);
+  logTracer.println(`出队 ${current}，第 ${order.length} 个访问`);
+  Tracer.delay();
+
+  for (const next of adjacency[current]) {
+    if (visited[next]) continue;
+    visited[next] = true;
+    graphTracer.select(next);
+    graphTracer.selectEdge(current, next);
+    logTracer.println(`  发现邻居 ${next}，入队`);
+    Tracer.delay();
+    graphTracer.deselectEdge(current, next);
+    queue.push(next);
+  }
+}
+
+logTracer.println(`BFS 完成，访问顺序：${order.join(' → ')}`);
+Tracer.delay();
