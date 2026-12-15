@@ -1,5 +1,5 @@
-// 算法可视化示例：二叉树前序遍历
-// 树形布局下展示递归的进入与回溯。
+// 算法可视化示例：二叉树遍历
+// 在同一棵树上依次演示前序、中序、后序三种遍历。
 
 // visualize {
 const graphTracer = new GraphTracer('二叉树');
@@ -31,48 +31,93 @@ for (const [parent, child] of EDGES) children[parent].push(child);
 logTracer.println('构造了一棵 7 节点的完全二叉树');
 Tracer.delay();
 
-const order = [];
+/* ---------------- 前序遍历：根 → 左 → 右 ---------------- */
 
-const preorder = (node, depth) => {
+const preorder = [];
+const runPreorder = (node, depth) => {
   if (node === undefined) return;
 
   graphTracer.visit(node);
-  order.push(node);
+  preorder.push(node);
   logTracer.println(`${'  '.repeat(depth)}访问 ${node}`);
   Tracer.delay();
 
   for (const child of children[node]) {
     graphTracer.selectEdge(node, child);
     Tracer.delay();
-    preorder(child, depth + 1);
+    runPreorder(child, depth + 1);
     graphTracer.deselectEdge(node, child);
   }
 
   graphTracer.leave(node);
 };
 
-preorder(0, 0);
-
-logTracer.println(`前序遍历结果：${order.join(' → ')}`);
+logTracer.println('【前序】根 → 左 → 右');
+Tracer.delay();
+runPreorder(0, 0);
+logTracer.println(`前序结果：${preorder.join(' → ')}`);
 Tracer.delay();
 
-// 再用中序遍历展示一次，结果应当是有序的
-order.length = 0;
-const inorder = (node, depth) => {
+/* ---------------- 中序遍历：左 → 根 → 右 ---------------- */
+
+const inorder = [];
+const runInorder = (node, depth) => {
   if (node === undefined) return;
 
   const kids = children[node];
-  if (kids[0] !== undefined) inorder(kids[0], depth + 1);
+  if (kids[0] !== undefined) runInorder(kids[0], depth + 1);
 
   graphTracer.visit(node);
-  order.push(node);
+  inorder.push(node);
   logTracer.println(`${'  '.repeat(depth)}访问 ${node}`);
   Tracer.delay();
   graphTracer.leave(node);
 
-  if (kids[1] !== undefined) inorder(kids[1], depth + 1);
+  if (kids[1] !== undefined) runInorder(kids[1], depth + 1);
 };
 
-inorder(0, 0);
-logTracer.println(`中序遍历结果：${order.join(' → ')}`);
+logTracer.println('【中序】左 → 根 → 右（二叉搜索树上会得到有序序列）');
+Tracer.delay();
+runInorder(0, 0);
+logTracer.println(`中序结果：${inorder.join(' → ')}`);
+Tracer.delay();
+
+/* ---------------- 后序遍历：左 → 右 → 根 ---------------- */
+
+const postorder = [];
+const runPostorder = (node, depth) => {
+  if (node === undefined) return;
+
+  const kids = children[node];
+
+  // 先递归左右子树
+  for (const child of kids) {
+    graphTracer.selectEdge(node, child);
+    Tracer.delay();
+    runPostorder(child, depth + 1);
+    graphTracer.deselectEdge(node, child);
+  }
+
+  // 最后才访问自己——这就是后序和前序的根本区别
+  graphTracer.visit(node);
+  postorder.push(node);
+  logTracer.println(`${'  '.repeat(depth)}访问 ${node}（子树已处理完）`);
+  Tracer.delay();
+  graphTracer.leave(node);
+};
+
+logTracer.println('【后序】左 → 右 → 根（先处理完子树再访问自己）');
+Tracer.delay();
+runPostorder(0, 0);
+logTracer.println(`后序结果：${postorder.join(' → ')}`);
+Tracer.delay();
+
+/* ---------------- 三种结果对比 ---------------- */
+
+logTracer.println('');
+logTracer.println('三种遍历对比：');
+logTracer.println(`  前序：${preorder.join(' ')}`);
+logTracer.println(`  中序：${inorder.join(' ')}`);
+logTracer.println(`  后序：${postorder.join(' ')}`);
+logTracer.println('注意：前序第一个总是根（0），后序最后一个总是根（0）。');
 Tracer.delay();

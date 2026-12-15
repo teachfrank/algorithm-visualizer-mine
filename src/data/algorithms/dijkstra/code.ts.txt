@@ -1,5 +1,5 @@
 // 算法可视化示例：Dijkstra 最短路径
-// 加权有向图，用"松弛"更新最短距离，展示节点权重的变化。
+// 加权有向图，用"松弛"更新最短距离，最后把最短路径整体高亮。
 
 // visualize {
 const graphTracer = new GraphTracer('加权图');
@@ -31,6 +31,8 @@ Tracer.delay();
 const INF = Infinity;
 const dist = new Array(N).fill(INF);
 const done = new Array(N).fill(false);
+// prev[i] 记录最短路径上 i 的前驱，用于最后回溯
+const prev = new Array(N).fill(-1);
 dist[0] = 0;
 
 // 把距离显示在节点旁边
@@ -60,6 +62,7 @@ for (let round = 0; round < N; round++) {
     if (candidate < dist[to]) {
       const before = dist[to] === INF ? '∞' : dist[to];
       dist[to] = candidate;
+      prev[to] = current;
       graphTracer.setNodeWeight(to, candidate);
       logTracer.println(`  松弛 ${current}→${to}：${before} 变成 ${candidate}`);
     } else {
@@ -75,4 +78,45 @@ for (let round = 0; round < N; round++) {
 
 const result = dist.map((d, i) => `${i}:${d === INF ? '∞' : d}`).join('  ');
 logTracer.println(`最短距离：${result}`);
+Tracer.delay();
+
+// ---------------- 回溯并高亮每条最短路径 ----------------
+
+// 建一个查询表：a->b 的边权重
+const weightOf = new Map();
+for (const [a, b, w] of EDGES) weightOf.set(`${a}->${b}`, w);
+
+// 从 target 沿 prev 回溯到起点，返回节点序列
+const pathTo = (target) => {
+  const path = [];
+  let node = target;
+  while (node !== -1) {
+    path.unshift(node);
+    node = prev[node];
+  }
+  return path;
+};
+
+logTracer.println('回溯最短路径：');
+Tracer.delay();
+
+for (let target = 1; target < N; target++) {
+  if (dist[target] === INF) continue;
+
+  const path = pathTo(target);
+
+  // 路径上的节点和边都标黄
+  for (const node of path) graphTracer.select(node);
+  for (let i = 0; i + 1 < path.length; i++) {
+    graphTracer.selectEdge(path[i], path[i + 1]);
+  }
+
+  const detail = path
+    .map((node, i) => (i === 0 ? `${node}` : `--${weightOf.get(`${path[i - 1]}->${node}`)}--> ${node}`))
+    .join(' ');
+  logTracer.println(`  0 到 ${target}：${detail}，总权重 ${dist[target]}`);
+  Tracer.delay();
+}
+
+logTracer.println('演示结束：图中高亮的就是 0 到各点的最短路径');
 Tracer.delay();
