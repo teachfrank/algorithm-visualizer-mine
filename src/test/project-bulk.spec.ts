@@ -6,7 +6,11 @@
  * 理由见 project-flow.spec.ts 顶部说明。
  */
 import { describe, expect, it } from 'vitest';
-import { formatCreatedAt, describeDeletion } from '@/features/persistence/ProjectList';
+import {
+  formatCreatedAt,
+  describeDeletion,
+  planDeleteAll,
+} from '@/features/persistence/ProjectList';
 
 describe('创建时间格式化（精确到分钟）', () => {
   it('★ 格式为 YYYY-MM-DD HH:mm', () => {
@@ -68,5 +72,47 @@ describe('删除确认文案', () => {
     expect(text).toContain('· X');
     expect(text).toContain('· Y');
     expect(text).not.toContain('另外');
+  });
+});
+describe('全部删除的保留规则（需求 A）', () => {
+  const projects = [
+    { id: 1, title: 'A' },
+    { id: 2, title: 'B' },
+    { id: 3, title: 'C' },
+  ];
+
+  it('★ 当前项目在列表里时，它被保留', () => {
+    const { keepId, toDelete } = planDeleteAll(projects, 2);
+    expect(keepId).toBe(2);
+    expect(toDelete.map((p) => p.id)).toEqual([1, 3]);
+  });
+
+  it('★ 当前项目不在列表里时，全部删掉', () => {
+    const { keepId, toDelete } = planDeleteAll(projects, 99);
+    expect(keepId).toBeNull();
+    expect(toDelete).toHaveLength(3);
+  });
+
+  it('没有当前项目（null）时全部删掉', () => {
+    const { keepId, toDelete } = planDeleteAll(projects, null);
+    expect(keepId).toBeNull();
+    expect(toDelete).toHaveLength(3);
+  });
+
+  it('★ 只有一个项目且它就是当前的：没有可删的', () => {
+    const { keepId, toDelete } = planDeleteAll([{ id: 1, title: 'only' }], 1);
+    expect(keepId).toBe(1);
+    expect(toDelete).toHaveLength(0);
+  });
+
+  it('没有项目时返回空', () => {
+    const { keepId, toDelete } = planDeleteAll([], 1);
+    expect(keepId).toBeNull();
+    expect(toDelete).toHaveLength(0);
+  });
+
+  it('保留项带出标题（确认框要用）', () => {
+    const { toDelete } = planDeleteAll(projects, 1);
+    expect(toDelete.map((p) => p.title)).toEqual(['B', 'C']);
   });
 });

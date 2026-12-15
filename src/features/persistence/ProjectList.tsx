@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   createProject,
-  deleteAllProjects,
   deleteProject,
   deleteProjects,
   duplicateProject,
@@ -47,6 +46,28 @@ export const describeDeletion = (titles: readonly string[]): string => {
   const preview = titles.slice(0, 5).map((t) => `· ${t}`).join('\n');
   const more = titles.length > 5 ? `\n… 以及另外 ${titles.length - 5} 个` : '';
   return `确定删除这 ${titles.length} 个项目吗？\n\n${preview}${more}\n\n删除后无法恢复。`;
+};
+
+/**
+ * 计算「全部删除」实际要删哪些项目。
+ *
+ * 规则（2026-12-15 用户需求 A）：
+ * **当前正在编辑的项目会被保留**，删掉其它所有项目。
+ *
+ * 为什么保留：如果连当前项目一起删，编辑器里的内容会失去关联，
+ * 用户继续编辑就会凭空多出一个「未命名项目」，看起来像数据被搞乱。
+ *
+ * 抽成纯函数是为了能直接单测这条规则，而不是只能在浏览器里点。
+ */
+export const planDeleteAll = (
+  projects: readonly { id: number; title: string }[],
+  currentId: number | null,
+): { keepId: number | null; toDelete: { id: number; title: string }[] } => {
+  const keepId = currentId !== null && projects.some((p) => p.id === currentId) ? currentId : null;
+  return {
+    keepId,
+    toDelete: projects.filter((p) => p.id !== keepId).map((p) => ({ id: p.id, title: p.title })),
+  };
 };
 
 /**
@@ -154,25 +175,63 @@ export function ProjectList({ onOpened }: { onOpened: () => void }) {
     await refresh();
   };
 
+  /**
+   * 全部删除。
+   *
+   * 关键设计：**当前正在编辑的项目会被保留**（先落盘再删其他）。
+   *
+   * 为什么这么做：如果连当前项目一起删掉，
+   * 编辑器里的内容会失去项目关联，用户继续编辑就会生成一个"未命名项目"，
+   * 看起来像是数据被搞乱了。保留当前项目既安全又符合直觉。
+   *
+   * 示例算法不受影响——它们打包在代码里，不在 IndexedDB 中。
+   */
   const handleDeleteAll = async (): Promise<void> => {
     if (projects.length === 0) return;
 
-    // 第一次确认：说明将要删掉多少
-    if (!window.confirm(`确定删除全部 ${projects.length} 个项目吗？\n\n此操作无法撤销。`)) return;
+    // 判断当前项目是否在列表里（在的话要保留）
+    const { keepId, toDelete } = planDeleteAll(projects, currentId);
 
-    // 第二次确认：要求输入项目数量，防止手滑连点
+    // 只有当前项目一个：没必要走"全部删除"
+    if (toDelete.length === 0) {
+      window.alert('目前只有当前正在编辑的这个项目，没有其它项目可删除。');
+      return;
+    }
+
+    const keepNote = keepId !== null ? '\n\n当前正在编辑的项目会被保留。' : '';
+
+    // 第一次确认：说明范围和影响
+    if (
+      !window.confirm(
+        `确定删除全部 ${toDelete.length} 个项目吗？${keepNote}\n\n此操作无法撤销。\n（示例算法不受影响，随时可从顶部下拉框重新加载）`,
+      )
+    ) {
+      return;
+    }
+
+    // 第二次确认：要求输入数量，防止手滑连点
     const input = window.prompt(
-      `最后确认：这是不可恢复的操作。\n请输入项目数量 ${projects.length} 来确认删除：`,
+      `最后确认：这是不可恢复的操作。\n请输入要删除的项目数量 ${toDelete.length} 来确认：`,
       '',
     );
     if (input === null) return; // 用户取消
-    if (input.trim() !== String(projects.length)) {
+    if (input.trim() !== String(toDelete.length)) {
       window.alert('数量不匹配，已取消删除。');
       return;
     }
 
-    await deleteAllProjects();
-    useProjectStore.getState().setProject(null, '未命名项目');
+    // 先确保当前项目已落盘（它要被保留，内容不能丢）
+    if (keepId !== null) {
+      useProjectStore.getState().setSaveState('dirty');
+      await saveNow();
+    }
+
+    await deleteProjects(toDelete.map((p) => p.id));
+
+    // 没有保留项时才彻底重置当前项目
+    if (keepId === null) {
+      useProjectStore.getState().setProject(null, '未命名项目');
+    }
     setSelected(new Set());
     await refresh();
   };
