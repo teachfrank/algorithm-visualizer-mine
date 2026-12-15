@@ -80,7 +80,7 @@ const result = dist.map((d, i) => `${i}:${d === INF ? '∞' : d}`).join('  ');
 logTracer.println(`最短距离：${result}`);
 Tracer.delay();
 
-// ---------------- 回溯并高亮每条最短路径 ----------------
+// ---------------- 回溯并打印每条最短路径（只输出文字，不改变图上高亮） ----------------
 
 // 建一个查询表：a->b 的边权重
 const weightOf = new Map();
@@ -98,25 +98,15 @@ const pathTo = (target) => {
 };
 
 logTracer.println('回溯最短路径：');
-Tracer.delay();
 
 for (let target = 1; target < N; target++) {
   if (dist[target] === INF) continue;
 
   const path = pathTo(target);
-
-  // 路径上的节点和边都标黄
-  for (const node of path) graphTracer.select(node);
-  for (let i = 0; i + 1 < path.length; i++) {
-    graphTracer.selectEdge(path[i], path[i + 1]);
-  }
-
   const detail = path
     .map((node, i) => (i === 0 ? `${node}` : `--${weightOf.get(`${path[i - 1]}->${node}`)}--> ${node}`))
     .join(' ');
   logTracer.println(`  0 到 ${target}：${detail}，总权重 ${dist[target]}`);
-  Tracer.delay();
 }
 
-logTracer.println('演示结束：图中高亮的就是 0 到各点的最短路径');
 Tracer.delay();

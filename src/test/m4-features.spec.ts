@@ -106,21 +106,17 @@ beforeAll(async () => {
 }, 60_000);
 
 describe('Dijkstra 末尾高亮最短路径', () => {
-  it('★ 结束时路径上的节点处于选中态', async () => {
+  it('★ 结束后不残留节点高亮（用户要求：不标亮最短路径）', async () => {
     const { graph } = await runAndInterp(dijkstraCode);
+    // 算法过程中的 select 都已 deselect 配对，结束时不应有残留
     const selected = graph.nodes.filter((n) => n.selected).map((n) => n.index);
-
-    expect(selected.length).toBeGreaterThan(0);
-    expect(selected).toContain(0); // 起点
-    expect(selected).toContain(4); // 最远点
+    expect(selected).toEqual([]);
   });
 
-  it('★ 结束时路径上的边处于高亮态', async () => {
+  it('★ 结束后不残留边高亮', async () => {
     const { graph } = await runAndInterp(dijkstraCode);
     const active = graph.edges.filter((e) => e.selected);
-
-    expect(active.length).toBeGreaterThan(0);
-    expect(active.some((e) => e.source === 0)).toBe(true);
+    expect(active).toEqual([]);
   });
 
   it('★ 控制台打印了每条路径的权重明细', async () => {
