@@ -14,10 +14,11 @@ import { search, searchKeymap } from '@codemirror/search';
 import { autocompletion, closeBrackets, closeBracketsKeymap } from '@codemirror/autocomplete';
 import { tags as t } from '@lezer/highlight';
 import { oneDark } from '@codemirror/theme-one-dark';
-import type { Extension } from '@codemirror/state';
+import { Compartment, EditorState, type Extension } from '@codemirror/state';
 import { usePlayerStore } from '@/stores/playerStore';
 import { useWorkspaceStore, getActiveFile, isRunnable } from '@/stores/workspaceStore';
 import { useEditorViewStore } from '@/stores/editorViewStore';
+import { useProjectStore } from '@/stores/projectStore';
 import { build } from '@/features/build';
 import {
   baseEditorExtensions,
@@ -32,6 +33,9 @@ import { tracerCompletions } from './completions';
 import { tracerFoldExtension, foldTracerBlocks } from './fold';
 import { FileTabs } from './tabs/FileTabs';
 import './editor.css';
+
+/** 只读开关（M5-6：打开分享链接时锁住编辑）。 */
+const readOnlyCompartment = new Compartment();
 
 const highlightStyle = HighlightStyle.define([
   { tag: t.comment, color: '#6a9955', fontStyle: 'italic' },
@@ -86,6 +90,7 @@ export function CodeEditor() {
   const lineNumber = usePlayerStore((s) => s.lineNumber);
   const errorLine = useWorkspaceStore((s) => s.error?.line);
   const setView = useEditorViewStore((s) => s.setView);
+  const readOnly = useProjectStore((s) => s.readOnly);
 
   // 编辑器实例只在挂载时创建一次
   useEffect(() => {
@@ -124,6 +129,7 @@ export function CodeEditor() {
       ...baseEditorExtensions(),
       languageCompartment.of([]),
       foldCompartment.of([]),
+      readOnlyCompartment.of([]),
       EditorView.updateListener.of((update) => {
         if (update.docChanged) {
           setContent(update.state.doc.toString());
@@ -195,6 +201,17 @@ export function CodeEditor() {
       if (switched) view.dispatch({ effects: EditorView.scrollIntoView(0) });
     });
   }, [file.id, file.content]);
+
+  // 只读模式（打开分享链接时）：代码不可编辑
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: readOnlyCompartment.reconfigure(
+        readOnly ? [EditorState.readOnly.of(true), EditorView.editable.of(false)] : [],
+      ),
+    });
+  }, [readOnly]);
 
   useActiveLine(viewRef, lineNumber);
 

@@ -281,3 +281,36 @@
   font-family: var(--av-font-mono);
   font-size: 11.5px;
 }
+/* 只读分享提示条（M5-6） */
+.app__readonly-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex: none;
+  padding: 6px 16px;
+  font-size: 12px;
+  color: #8fc4ff;
+  background: rgba(78, 156, 245, 0.12);
+  border-bottom: 1px solid rgba(78, 156, 245, 0.35);
+}
+
+.app__readonly-btn {
+  padding: 3px 10px;
+  font-size: 12px;
+  color: #fff;
+  background: var(--av-accent);
+  border: none;
+  border-radius: 4px;
+  cursor: pointer;
+}
+
+.app__readonly-btn:hover {
+  filter: brightness(1.1);
+}
+
+.app__body--full {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}

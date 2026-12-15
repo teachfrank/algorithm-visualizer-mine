@@ -1,0 +1,122 @@
+.toolbar {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  flex: none;
+}
+
+.toolbar__title {
+  padding: 2px 6px;
+  max-width: 220px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--av-text);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 4px;
+  cursor: pointer;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.toolbar__title:hover:not(:disabled) {
+  border-color: var(--av-border);
+  background: var(--av-bg-panel);
+}
+
+.toolbar__title:disabled {
+  cursor: default;
+}
+
+.toolbar__title-input {
+  width: 180px;
+  padding: 2px 6px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--av-text);
+  background: #0d0d0d;
+  border: 1px solid var(--av-accent);
+  border-radius: 4px;
+  outline: none;
+}
+
+/* 保存状态 */
+.save-state {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-family: var(--av-font-mono);
+  white-space: nowrap;
+}
+
+.save-state--idle {
+  color: var(--av-text-dim);
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.save-state--dirty {
+  color: #f6c177;
+  background: rgba(246, 193, 119, 0.14);
+}
+
+.save-state--busy {
+  color: #8fc4ff;
+  background: rgba(78, 156, 245, 0.14);
+}
+
+.save-state--ok {
+  color: #7fd88f;
+  background: rgba(96, 200, 120, 0.12);
+}
+
+.save-state--error {
+  color: #ff8a8a;
+  background: rgba(241, 76, 76, 0.15);
+}
+
+.toolbar__actions {
+  display: flex;
+  gap: 4px;
+}
+
+.toolbar__btn {
+  padding: 4px 10px;
+  font-size: 12px;
+  color: var(--av-text-dim);
+  background: transparent;
+  border: 1px solid var(--av-border);
+  border-radius: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 120ms ease, border-color 120ms ease;
+}
+
+.toolbar__btn:hover {
+  color: var(--av-text);
+  border-color: var(--av-text-dim);
+}
+
+.toolbar__file {
+  display: none;
+}
+
+/* 轻提示 */
+.toolbar__toast {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  z-index: 20;
+  padding: 6px 12px;
+  border-radius: var(--av-radius);
+  border: 1px solid var(--av-border);
+  background: var(--av-bg-elevated);
+  color: var(--av-text);
+  font-size: 12px;
+  white-space: nowrap;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+}

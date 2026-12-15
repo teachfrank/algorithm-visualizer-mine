@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Group, Panel, Separator } from 'react-resizable-panels';
 import { Player } from '@/features/player/Player';
 import { CodeEditor } from '@/features/editor/CodeEditor';
@@ -7,7 +7,12 @@ import { VisualizationCanvas } from '@/core/renderers/VisualizationCanvas';
 import { renderMarkdown } from '@/core/renderers/MarkdownRenderer';
 import { usePlayerStore } from '@/stores/playerStore';
 import { useWorkspaceStore, getActiveFile, type WorkspaceError } from '@/stores/workspaceStore';
+import { useProjectStore, saveNow } from '@/stores/projectStore';
 import { getEditorView } from '@/stores/editorViewStore';
+import { ProjectList } from '@/features/persistence/ProjectList';
+import { Toolbar } from '@/features/persistence/Toolbar';
+import { useAutoSave } from '@/features/persistence/useAutoSave';
+import { decodeShare, readShareFromLocation } from '@/data/share';
 import { algorithms } from '@/data/catalog';
 import { build } from '@/features/build';
 import './App.css';
@@ -64,6 +69,8 @@ function ReadmeView({ content }: { content: string }) {
   );
 }
 
+type View = 'editor' | 'projects';
+
 export default function App() {
   const error = useWorkspaceStore((s) => s.error);
   const status = useWorkspaceStore((s) => s.status);
@@ -74,6 +81,13 @@ export default function App() {
   const version = usePlayerStore((s) => s.version);
   const chunks = usePlayerStore((s) => s.chunks);
   const cursor = usePlayerStore((s) => s.cursor);
+
+  const [view, setView] = useState<View>('editor');
+  // 必须订阅，不能在 JSX 里直接读 getState()——那样状态变了不会重新渲染
+  const readOnly = useProjectStore((s) => s.readOnly);
+
+  // 自动保存：监听工作区变化
+  useAutoSave();
 
   const runNow = useCallback((code: string, language: Parameters<typeof build>[0]['language']) => {
     void build({ code, language }).then((ok) => {
@@ -87,16 +101,41 @@ export default function App() {
       const entry = algorithms.find((a) => a.id === id);
       if (!entry) return;
       loadProject(entry.files, 'code.ts');
+      // 载入示例时同步项目标题
+      useProjectStore.getState().setProject(null, entry.title);
       runNow(entry.code, entry.language);
     },
     [loadProject, runNow],
   );
 
-  // 首次打开：加载第一个示例并自动 Build
+  /**
+   * 首次进入：
+   *  1. 如果 URL 带分享串（#s=...），走只读模式打开分享的项目
+   *  2. 否则加载第一个示例
+   */
   useEffect(() => {
+    const shared = readShareFromLocation();
+    if (shared) {
+      const data = decodeShare(shared);
+      if (data) {
+        loadProject(data.files, data.activeFileName);
+        useProjectStore.getState().setProject(null, data.title);
+        useProjectStore.getState().setReadOnly(true);
+        // 分享页自动跑一次主文件
+        const main = data.files.find((f) => f.name === data.activeFileName) ?? data.files[0];
+        if (main && (main.language === 'ts' || main.language === 'js')) {
+          runNow(main.content, main.language);
+        }
+        return;
+      }
+      // 解不出来就当普通访问处理
+      console.warn('分享链接解析失败，已忽略');
+    }
+
     const first = algorithms[0];
     if (!first) return;
     loadProject(first.files, 'code.ts');
+    useProjectStore.getState().setProject(null, first.title);
     runNow(first.code, first.language);
     // 只在挂载时执行一次
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -109,10 +148,34 @@ export default function App() {
     revealLine(view, error.line);
   }, [error]);
 
+  /** 从分享链接「复制到我的项目」：解除只读并另存为新项目。 */
+  const handleCopyShared = useCallback(async () => {
+    useProjectStore.getState().setProject(null, `${useProjectStore.getState().title}（副本）`);
+    useProjectStore.getState().setReadOnly(false);
+    await saveNow();
+  }, []);
+
   const root = interpreter.rootObject;
   const currentLine = useMemo(() => chunks[cursor - 1]?.lineNumber, [chunks, cursor]);
   const canJump = error?.line !== undefined;
   const showReadme = file.language === 'md';
+
+  if (view === 'projects') {
+    return (
+      <div className="app">
+        <header className="app__header">
+          <div className="app__brand">
+            <span className="app__logo">AV</span>
+            <h1 className="app__title">Algorithm Visualizer</h1>
+          </div>
+          <Toolbar onShowProjects={() => setView('projects')} />
+        </header>
+        <main className="app__body app__body--full">
+          <ProjectList onOpened={() => setView('editor')} />
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div className="app">
@@ -129,6 +192,7 @@ export default function App() {
         </div>
 
         <BuildSummary />
+        <Toolbar onShowProjects={() => setView('projects')} />
 
         <select
           className="app__select"
@@ -143,6 +207,15 @@ export default function App() {
           ))}
         </select>
       </header>
+
+      {readOnly && (
+        <div className="app__readonly-bar" role="status">
+          <span>正在查看分享的项目（只读）</span>
+          <button type="button" className="app__readonly-btn" onClick={() => void handleCopyShared()}>
+            复制到我的项目
+          </button>
+        </div>
+      )}
 
       <Player />
 
