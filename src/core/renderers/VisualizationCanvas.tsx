@@ -7,8 +7,16 @@ import './renderers.css';
 /**
  * 根渲染入口：给定解释器当前的对象树，画出整个可视化。
  *
- * 关键点：解释器是可变对象，React 不知道它变了，
- * 所以这里用 `version`（帧号 + 对象版本）作为 key 的一部分来强制刷新子树。
+ * ⚠️ 关于 `version` 的用法（踩过坑，见 05-errors.md B-7）：
+ *
+ * 早期版本用 `<div key={`${root.key}:${version}`}>` 强制刷新子树。
+ * 结果**每帧都销毁并重建整个 SVG 子树**——图表和树会时不时闪一下。
+ *
+ * 现在改为把 version 当作普通 prop 往下传：
+ * React 正常 diff，只有真正变化的属性会被更新，
+ * 节点的 DOM 元素保持复用，画面就不会闪。
+ *
+ * version 仍然必须传：解释器是可变对象，React 靠这个数字得知"数据变了"。
  */
 export const VisualizationCanvas = memo(function VisualizationCanvas({
   root,
@@ -32,8 +40,12 @@ export const VisualizationCanvas = memo(function VisualizationCanvas({
 
   return (
     <div className="canvas">
-      <div key={`${root.key}:${version}`} className="canvas__inner">
-        {isLayoutObject(root) ? <LayoutRenderer object={root} /> : <Renderer object={root} />}
+      <div className="canvas__inner">
+        {isLayoutObject(root) ? (
+          <LayoutRenderer object={root} version={version} />
+        ) : (
+          <Renderer object={root} version={version} />
+        )}
       </div>
     </div>
   );

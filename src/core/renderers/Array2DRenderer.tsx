@@ -1,11 +1,11 @@
-import { memo } from 'react';
+
 import type { Array2DTracer } from '@/core/tracers/Array2DTracer';
 import { formatValue } from '@/core/tracers/Tracer';
-import type { RendererProps } from './registry';
+import { memoRenderer, type RendererProps } from './registry';
 import './renderers.css';
 
 /** 二维数组/矩阵渲染：保留行号列号，方便对照代码里的下标。 */
-export const Array2DTracerRenderer = memo(function Array2DTracerRenderer({
+export const Array2DTracerRenderer = memoRenderer(function Array2DTracerRenderer({
   object,
 }: RendererProps) {
   const tracer = object as Array2DTracer;

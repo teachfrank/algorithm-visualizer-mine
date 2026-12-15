@@ -1,7 +1,7 @@
-import { memo } from 'react';
+
 import type { ChartTracer } from '@/core/tracers/ChartTracer';
 import { formatValue } from '@/core/tracers/Tracer';
-import type { RendererProps } from './registry';
+import { memoRenderer, type RendererProps } from './registry';
 import './renderers.css';
 
 /**
@@ -13,7 +13,7 @@ import './renderers.css';
  *
  * 高度按最大值归一化；负数画在基线下方。
  */
-export const ChartRenderer = memo(function ChartRenderer({ object }: RendererProps) {
+export const ChartRenderer = memoRenderer(function ChartRenderer({ object }: RendererProps) {
   const tracer = object as ChartTracer;
   const bars = tracer.bars;
 

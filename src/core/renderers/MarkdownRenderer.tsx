@@ -1,7 +1,7 @@
-import { memo, useMemo } from 'react';
+import { useMemo } from 'react';
 import type { ReactNode } from 'react';
 import type { MarkdownTracer } from '@/core/tracers/MarkdownTracer';
-import type { RendererProps } from './registry';
+import { memoRenderer, type RendererProps } from './registry';
 import './renderers.css';
 
 /**
@@ -197,7 +197,7 @@ export const renderMarkdown = (source: string): ReactNode[] => {
 };
 
 /** tracer 用的 Markdown 渲染器。 */
-export const MarkdownRenderer = memo(function MarkdownRenderer({ object }: RendererProps) {
+export const MarkdownRenderer = memoRenderer(function MarkdownRenderer({ object }: RendererProps) {
   const tracer = object as MarkdownTracer;
   const content = typeof tracer.content === 'string' ? tracer.content : '';
   const blocks = useMemo(() => renderMarkdown(content), [content]);

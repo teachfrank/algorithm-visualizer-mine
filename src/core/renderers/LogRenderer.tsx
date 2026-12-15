@@ -1,10 +1,10 @@
-import { memo } from 'react';
+
 import type { LogTracer } from '@/core/tracers/LogTracer';
-import type { RendererProps } from './registry';
+import { memoRenderer, type RendererProps } from './registry';
 import './renderers.css';
 
 /** 控制台渲染：等宽字体 + 行号，类似终端。 */
-export const LogRenderer = memo(function LogRenderer({ object }: RendererProps) {
+export const LogRenderer = memoRenderer(function LogRenderer({ object }: RendererProps) {
   const tracer = object as LogTracer;
 
   return (

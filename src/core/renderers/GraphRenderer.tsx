@@ -1,8 +1,8 @@
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { GraphTracer } from '@/core/tracers/GraphTracer';
 import { layoutGraph, type GraphShape, type Point } from '@/core/layout/graphLayouts';
 import { formatValue } from '@/core/tracers/Tracer';
-import type { RendererProps } from './registry';
+import { memoRenderer, type RendererProps } from './registry';
 import './renderers.css';
 
 const NODE_RADIUS = 18;
@@ -32,7 +32,7 @@ const unit = (a: Point, b: Point): Point => {
  *
  * 平移缩放用 `<g transform>` 实现：拖拽改 translate，滚轮改 scale。
  */
-export const GraphRenderer = memo(function GraphRenderer({ object }: RendererProps) {
+export const GraphRenderer = memoRenderer(function GraphRenderer({ object }: RendererProps) {
   const tracer = object as GraphTracer;
 
   const hostRef = useRef<HTMLDivElement | null>(null);
@@ -62,6 +62,22 @@ export const GraphRenderer = memo(function GraphRenderer({ object }: RendererPro
   }, []);
 
   // 图结构（用于布局计算）
+  /**
+   * 图结构签名：只由**拓扑**决定，与访问状态无关。
+   *
+   * ⚠️ 这里绝对不能用 tracer.version 当依赖：
+   * version 每帧都会变（visit/select 都会 touch），
+   * 那样每帧都会重算布局，节点坐标全变成新对象 → React 重建整棵 SVG 子树 → 画面闪烁。
+   * 这是 05-errors.md B-7 记录的 bug。
+   */
+  const topologyKey = useMemo(() => {
+    const edges = tracer.edges
+      .map((e) => (e.directed ? `${e.source}>${e.target}` : `${Math.min(e.source, e.target)}-${Math.max(e.source, e.target)}`))
+      .sort()
+      .join(',');
+    return `${tracer.nodes.length}|${edges}`;
+  }, [tracer.nodes.length, tracer.edges]);
+
   const shape = useMemo<GraphShape>(() => {
     const adjacency: number[][] = Array.from({ length: tracer.nodes.length }, () => []);
     for (const edge of tracer.edges) {
@@ -70,7 +86,7 @@ export const GraphRenderer = memo(function GraphRenderer({ object }: RendererPro
       adjacency[edge.target]?.push(edge.source);
     }
     return { nodeCount: tracer.nodes.length, adjacency };
-  }, [tracer.nodes.length, tracer.edges, tracer.version]);
+  }, [topologyKey]);
 
   const points = useMemo(
     () =>

@@ -1,6 +1,6 @@
-import { memo, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { ScatterTracer } from '@/core/tracers/ScatterTracer';
-import type { RendererProps } from './registry';
+import { memoRenderer, type RendererProps } from './registry';
 import './renderers.css';
 
 const PADDING = 28;
@@ -11,7 +11,7 @@ const PADDING = 28;
  * 用户给的坐标是**数学坐标**（y 向上），SVG 是 y 向下，
  * 所以映射时要做一次翻转——这是最容易写错的地方。
  */
-export const ScatterRenderer = memo(function ScatterRenderer({ object }: RendererProps) {
+export const ScatterRenderer = memoRenderer(function ScatterRenderer({ object }: RendererProps) {
   const tracer = object as ScatterTracer;
   const hostRef = useRef<HTMLDivElement | null>(null);
   const [size, setSize] = useState({ width: 480, height: 320 });

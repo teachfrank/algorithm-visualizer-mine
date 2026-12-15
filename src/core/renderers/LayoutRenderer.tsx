@@ -7,7 +7,13 @@ import './renderers.css';
  * 布局渲染：支持子对象之间拖拽调权重（对应原项目的 ResizableContainer）。
  * 权重最终写回 layout.weights，因此跳帧重放后布局保持用户调整的比例。
  */
-export const LayoutRenderer = memo(function LayoutRenderer({ object }: { object: TraceObject }) {
+export const LayoutRenderer = memo(function LayoutRenderer({
+  object,
+  version,
+}: {
+  object: TraceObject;
+  version?: number;
+}) {
   const layout = object as TraceLayout;
   // layout 是可变对象，拖动后需要手动触发重渲染
   const [, forceUpdate] = useState(0);
@@ -22,6 +28,7 @@ export const LayoutRenderer = memo(function LayoutRenderer({ object }: { object:
           index={index}
           child={child}
           refresh={refresh}
+          version={version}
         />
       ))}
     </div>
@@ -33,9 +40,10 @@ interface ChildSlotProps {
   index: number;
   child: TraceObject | null;
   refresh: () => void;
+  version?: number;
 }
 
-function ChildSlot({ layout, index, child, refresh }: ChildSlotProps) {
+function ChildSlot({ layout, index, child, refresh, version }: ChildSlotProps) {
   const slotRef = useRef<HTMLDivElement | null>(null);
   const dragging = useRef(false);
 
@@ -103,7 +111,7 @@ function ChildSlot({ layout, index, child, refresh }: ChildSlotProps) {
       )}
       <div className="layout__content">
         {child && Renderer ? (
-          <Renderer object={child} />
+          <Renderer object={child} version={version} />
         ) : (
           <div className="renderer__empty">（空）</div>
         )}
