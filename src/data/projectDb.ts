@@ -100,6 +100,31 @@ export const deleteProject = async (id: number): Promise<void> => {
   await getDb().projects.delete(id);
 };
 
+/**
+ * 批量删除。
+ *
+ * 用一次事务删完，避免删到一半失败留下半截状态。
+ * 返回实际删除的数量（可能少于传入的 id 数，比如其中有的已被别处删掉）。
+ */
+export const deleteProjects = async (ids: readonly number[]): Promise<number> => {
+  if (ids.length === 0) return 0;
+  return getDb().transaction('rw', getDb().projects, async () => {
+    const existing = await getDb().projects.where('id').anyOf([...ids]).toArray();
+    const existedIds = existing.map((row) => row.id!).filter((id) => id !== undefined);
+    if (existedIds.length > 0) await getDb().projects.bulkDelete(existedIds);
+    return existedIds.length;
+  });
+};
+
+/** 删除全部项目，返回删除数量。 */
+export const deleteAllProjects = async (): Promise<number> => {
+  return getDb().transaction('rw', getDb().projects, async () => {
+    const count = await getDb().projects.count();
+    await getDb().projects.clear();
+    return count;
+  });
+};
+
 /** 重命名项目（只改标题，不动内容）。 */
 export const renameProject = async (id: number, title: string): Promise<void> => {
   const trimmed = title.trim();

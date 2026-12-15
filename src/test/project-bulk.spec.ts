@@ -1,0 +1,72 @@
+// @vitest-environment jsdom
+/**
+ * 项目列表的批量删除与时间显示（M5 追加需求）。
+ *
+ * 只测纯逻辑（格式化、确认文案），不碰 IndexedDB——
+ * 理由见 project-flow.spec.ts 顶部说明。
+ */
+import { describe, expect, it } from 'vitest';
+import { formatCreatedAt, describeDeletion } from '@/features/persistence/ProjectList';
+
+describe('创建时间格式化（精确到分钟）', () => {
+  it('★ 格式为 YYYY-MM-DD HH:mm', () => {
+    // 用本地时间构造，避免时区影响
+    const ts = new Date(2026, 11, 15, 17, 51, 30).getTime();
+    expect(formatCreatedAt(ts)).toBe('2026-12-15 17:51');
+  });
+
+  it('★ 个位数补零', () => {
+    const ts = new Date(2026, 0, 5, 9, 7, 0).getTime();
+    expect(formatCreatedAt(ts)).toBe('2026-01-05 09:07');
+  });
+
+  it('秒会被截掉（只要分钟精度）', () => {
+    const a = new Date(2026, 5, 1, 12, 30, 1).getTime();
+    const b = new Date(2026, 5, 1, 12, 30, 59).getTime();
+    expect(formatCreatedAt(a)).toBe(formatCreatedAt(b));
+    expect(formatCreatedAt(a)).toBe('2026-06-01 12:30');
+  });
+
+  it('午夜显示 00:00 而不是空', () => {
+    const ts = new Date(2026, 6, 20, 0, 0, 5).getTime();
+    expect(formatCreatedAt(ts)).toBe('2026-07-20 00:00');
+  });
+});
+
+describe('删除确认文案', () => {
+  it('没有项目时给出提示', () => {
+    expect(describeDeletion([])).toBe('没有要删除的项目。');
+  });
+
+  it('★ 单个项目：包含名字并警告不可恢复', () => {
+    const text = describeDeletion(['冒泡排序']);
+    expect(text).toContain('冒泡排序');
+    expect(text).toContain('无法恢复');
+  });
+
+  it('★ 多个项目：列出前 5 个，其余用"另外 N 个"概括', () => {
+    const titles = ['A', 'B', 'C', 'D', 'E', 'F', 'G'];
+    const text = describeDeletion(titles);
+
+    expect(text).toContain('这 7 个项目');
+    expect(text).toContain('· A');
+    expect(text).toContain('· E');
+    // 第 6 个不逐个列出
+    expect(text).not.toContain('· F');
+    expect(text).toContain('另外 2 个');
+  });
+
+  it('恰好 5 个时不显示"另外"', () => {
+    const text = describeDeletion(['A', 'B', 'C', 'D', 'E']);
+    expect(text).toContain('这 5 个项目');
+    expect(text).not.toContain('另外');
+  });
+
+  it('两个项目时不显示"另外"', () => {
+    const text = describeDeletion(['X', 'Y']);
+    expect(text).toContain('这 2 个项目');
+    expect(text).toContain('· X');
+    expect(text).toContain('· Y');
+    expect(text).not.toContain('另外');
+  });
+});

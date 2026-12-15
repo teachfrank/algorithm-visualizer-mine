@@ -1,7 +1,9 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   createProject,
+  deleteAllProjects,
   deleteProject,
+  deleteProjects,
   duplicateProject,
   listProjects,
   loadProject,
@@ -25,14 +27,37 @@ export const formatRelativeTime = (timestamp: number, now = Date.now()): string 
   if (diff < day) return `${Math.floor(diff / hour)} 小时前`;
   if (diff < 30 * day) return `${Math.floor(diff / day)} 天前`;
   const date = new Date(timestamp);
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+};
+
+/** 创建时间：精确到分钟，例如 2026-12-15 17:51。 */
+export const formatCreatedAt = (timestamp: number): string => {
+  const date = new Date(timestamp);
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(
+    date.getHours(),
+  )}:${pad(date.getMinutes())}`;
+};
+
+const pad = (n: number): string => String(n).padStart(2, '0');
+
+/** 确认对话框用的文案（导出以便测试）。 */
+export const describeDeletion = (titles: readonly string[]): string => {
+  if (titles.length === 0) return '没有要删除的项目。';
+  if (titles.length === 1) return `确定删除「${titles[0]}」吗？\n\n删除后无法恢复。`;
+  const preview = titles.slice(0, 5).map((t) => `· ${t}`).join('\n');
+  const more = titles.length > 5 ? `\n… 以及另外 ${titles.length - 5} 个` : '';
+  return `确定删除这 ${titles.length} 个项目吗？\n\n${preview}${more}\n\n删除后无法恢复。`;
 };
 
 /**
  * 项目列表页（M5-2）。
  *
- * 覆盖：新建、打开、重命名、删除、复制。
- * 打开项目前会先把当前项目保存一次，避免切换丢改动。
+ * 支持：新建、打开、重命名、删除、复制、勾选批量删除、全部删除。
+ *
+ * 删除保护：
+ *  - 单个删除要确认
+ *  - 批量删除要确认，并列出将要删掉的项目名
+ *  - 全部删除需要**二次确认**（第一次确认范围，第二次要求输入项目数量）
  */
 export function ProjectList({ onOpened }: { onOpened: () => void }) {
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
@@ -40,12 +65,21 @@ export function ProjectList({ onOpened }: { onOpened: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [renamingId, setRenamingId] = useState<number | null>(null);
   const [draftTitle, setDraftTitle] = useState('');
+  /** 勾选中的项目 id */
+  const [selected, setSelected] = useState<Set<number>>(new Set());
 
   const currentId = useProjectStore((s) => s.projectId);
 
   const refresh = useCallback(async () => {
     try {
-      setProjects(await listProjects());
+      const list = await listProjects();
+      setProjects(list);
+      // 清掉已经不存在的勾选项
+      setSelected((prev) => {
+        const alive = new Set(list.map((p) => p.id));
+        const next = new Set([...prev].filter((id) => alive.has(id)));
+        return next.size === prev.size ? prev : next;
+      });
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -58,9 +92,17 @@ export function ProjectList({ onOpened }: { onOpened: () => void }) {
     void refresh();
   }, [refresh]);
 
-  /** 打开一个已存在的项目。 */
+  const allSelected = projects.length > 0 && selected.size === projects.length;
+  const someSelected = selected.size > 0 && !allSelected;
+
+  /** 当前项目被删掉后，重置成"未关联"状态。 */
+  const resetIfCurrentRemoved = useCallback((removedIds: readonly number[]) => {
+    if (currentId !== null && removedIds.includes(currentId)) {
+      useProjectStore.getState().setProject(null, '未命名项目');
+    }
+  }, [currentId]);
+
   const handleOpen = async (id: number): Promise<void> => {
-    // 切项目前先保存当前的
     cancelScheduledSave();
     await saveNow();
 
@@ -77,7 +119,6 @@ export function ProjectList({ onOpened }: { onOpened: () => void }) {
     onOpened();
   };
 
-  /** 新建项目。 */
   const handleCreate = async (): Promise<void> => {
     cancelScheduledSave();
     await saveNow();
@@ -92,13 +133,47 @@ export function ProjectList({ onOpened }: { onOpened: () => void }) {
     onOpened();
   };
 
-  const handleDelete = async (id: number, title: string): Promise<void> => {
-    if (!window.confirm(`确定删除「${title}」吗？此操作不可撤销。`)) return;
-    await deleteProject(id);
-    // 删掉的是当前项目 → 重置为新建状态
-    if (id === currentId) {
-      useProjectStore.getState().setProject(null, '未命名项目');
+  /* ---------------- 删除相关 ---------------- */
+
+  const handleDeleteOne = async (project: ProjectSummary): Promise<void> => {
+    if (!window.confirm(describeDeletion([project.title]))) return;
+    await deleteProject(project.id);
+    resetIfCurrentRemoved([project.id]);
+    await refresh();
+  };
+
+  const handleDeleteSelected = async (): Promise<void> => {
+    const targets = projects.filter((p) => selected.has(p.id));
+    if (targets.length === 0) return;
+    if (!window.confirm(describeDeletion(targets.map((p) => p.title)))) return;
+
+    const ids = targets.map((p) => p.id);
+    await deleteProjects(ids);
+    resetIfCurrentRemoved(ids);
+    setSelected(new Set());
+    await refresh();
+  };
+
+  const handleDeleteAll = async (): Promise<void> => {
+    if (projects.length === 0) return;
+
+    // 第一次确认：说明将要删掉多少
+    if (!window.confirm(`确定删除全部 ${projects.length} 个项目吗？\n\n此操作无法撤销。`)) return;
+
+    // 第二次确认：要求输入项目数量，防止手滑连点
+    const input = window.prompt(
+      `最后确认：这是不可恢复的操作。\n请输入项目数量 ${projects.length} 来确认删除：`,
+      '',
+    );
+    if (input === null) return; // 用户取消
+    if (input.trim() !== String(projects.length)) {
+      window.alert('数量不匹配，已取消删除。');
+      return;
     }
+
+    await deleteAllProjects();
+    useProjectStore.getState().setProject(null, '未命名项目');
+    setSelected(new Set());
     await refresh();
   };
 
@@ -114,18 +189,79 @@ export function ProjectList({ onOpened }: { onOpened: () => void }) {
     await refresh();
   };
 
+  /* ---------------- 勾选 ---------------- */
+
+  const toggleOne = (id: number): void => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const toggleAll = (): void => {
+    setSelected(allSelected ? new Set() : new Set(projects.map((p) => p.id)));
+  };
+
+  const selectedTitles = useMemo(
+    () => projects.filter((p) => selected.has(p.id)).map((p) => p.title),
+    [projects, selected],
+  );
+
   return (
     <div className="projects">
       <header className="projects__header">
-        <h2 className="projects__title">我的项目</h2>
-        <button type="button" className="btn btn--primary" onClick={() => void handleCreate()}>
-          + 新建项目
-        </button>
+        <h2 className="projects__title">
+          我的项目
+          {projects.length > 0 && <span className="projects__count">共 {projects.length} 个</span>}
+        </h2>
+
+        <div className="projects__header-actions">
+          {projects.length > 0 && (
+            <button
+              type="button"
+              className="projects__danger-btn"
+              onClick={() => void handleDeleteAll()}
+              title="删除全部项目（需二次确认）"
+            >
+              全部删除
+            </button>
+          )}
+          <button type="button" className="btn btn--primary" onClick={() => void handleCreate()}>
+            + 新建项目
+          </button>
+        </div>
       </header>
 
       {error && (
         <div className="projects__error" role="alert">
           {error}
+        </div>
+      )}
+
+      {/* 批量操作条：有勾选时才出现 */}
+      {selected.size > 0 && (
+        <div className="projects__bulk" role="region" aria-label="批量操作">
+          <span className="projects__bulk-count">已选 {selected.size} 个</span>
+          <button
+            type="button"
+            className="projects__bulk-danger"
+            onClick={() => void handleDeleteSelected()}
+          >
+            删除所选（{selected.size}）
+          </button>
+          <button
+            type="button"
+            className="projects__bulk-clear"
+            onClick={() => setSelected(new Set())}
+          >
+            取消选择
+          </button>
+          <span className="projects__bulk-hint">
+            {selectedTitles.slice(0, 2).join('、')}
+            {selectedTitles.length > 2 && ` 等 ${selectedTitles.length} 项`}
+          </span>
         </div>
       )}
 
@@ -137,71 +273,111 @@ export function ProjectList({ onOpened }: { onOpened: () => void }) {
           <p className="projects__hint">点右上角「新建项目」开始，或者从示例算法里选一个。</p>
         </div>
       ) : (
-        <ul className="projects__list">
-          {projects.map((project) => {
-            const active = project.id === currentId;
-            return (
-              <li key={project.id} className={`projects__item${active ? ' projects__item--active' : ''}`}>
-                <div className="projects__info">
-                  {renamingId === project.id ? (
+        <>
+          {/* 全选栏 */}
+          <div className="projects__select-all">
+            <label className="projects__checkbox">
+              <input
+                type="checkbox"
+                checked={allSelected}
+                ref={(el) => {
+                  if (el) el.indeterminate = someSelected;
+                }}
+                onChange={toggleAll}
+                aria-label="全选"
+              />
+              <span>{allSelected ? '取消全选' : '全选'}</span>
+            </label>
+          </div>
+
+          <ul className="projects__list">
+            {projects.map((project) => {
+              const active = project.id === currentId;
+              const checked = selected.has(project.id);
+              return (
+                <li
+                  key={project.id}
+                  className={`projects__item${active ? ' projects__item--active' : ''}${
+                    checked ? ' projects__item--checked' : ''
+                  }`}
+                >
+                  <label className="projects__checkbox projects__checkbox--item">
                     <input
-                      className="projects__rename"
-                      value={draftTitle}
-                      autoFocus
-                      onChange={(e) => setDraftTitle(e.target.value)}
-                      onBlur={() => void commitRename(project.id)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter') void commitRename(project.id);
-                        if (e.key === 'Escape') setRenamingId(null);
-                      }}
-                      aria-label="项目名称"
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() => toggleOne(project.id)}
+                      aria-label={`选择 ${project.title}`}
                     />
-                  ) : (
+                  </label>
+
+                  <div className="projects__info">
+                    {renamingId === project.id ? (
+                      <input
+                        className="projects__rename"
+                        value={draftTitle}
+                        autoFocus
+                        onChange={(e) => setDraftTitle(e.target.value)}
+                        onBlur={() => void commitRename(project.id)}
+                        onKeyDown={(e) => {
+                          if (e.key === 'Enter') void commitRename(project.id);
+                          if (e.key === 'Escape') setRenamingId(null);
+                        }}
+                        aria-label="项目名称"
+                      />
+                    ) : (
+                      <button
+                        type="button"
+                        className="projects__name"
+                        onClick={() => void handleOpen(project.id)}
+                        title="点击打开"
+                      >
+                        {project.title}
+                        {active && <span className="projects__badge">当前</span>}
+                      </button>
+                    )}
+
+                    <span className="projects__meta">
+                      <span className="projects__created" title={`创建于 ${formatCreatedAt(project.createdAt)}`}>
+                        创建于 {formatCreatedAt(project.createdAt)}
+                      </span>
+                      <span className="projects__dot">·</span>
+                      <span>{project.fileCount} 个文件</span>
+                      <span className="projects__dot">·</span>
+                      <span>修改于 {formatRelativeTime(project.updatedAt)}</span>
+                    </span>
+                  </div>
+
+                  <div className="projects__actions">
                     <button
                       type="button"
-                      className="projects__name"
-                      onClick={() => void handleOpen(project.id)}
-                      title="点击打开"
+                      className="projects__action"
+                      onClick={() => {
+                        setRenamingId(project.id);
+                        setDraftTitle(project.title);
+                      }}
                     >
-                      {project.title}
-                      {active && <span className="projects__badge">当前</span>}
+                      重命名
                     </button>
-                  )}
-                  <span className="projects__meta">
-                    {project.fileCount} 个文件 · {formatRelativeTime(project.updatedAt)}
-                  </span>
-                </div>
-
-                <div className="projects__actions">
-                  <button
-                    type="button"
-                    className="projects__action"
-                    onClick={() => {
-                      setRenamingId(project.id);
-                      setDraftTitle(project.title);
-                    }}
-                  >
-                    重命名
-                  </button>
-                  <button
-                    type="button"
-                    className="projects__action"
-                    onClick={() => void handleDuplicate(project.id)}
-                  >
-                    复制
-                  </button>
-                  <button
-                    type="button"
-                    className="projects__action projects__action--danger"
-                    onClick={() => void handleDelete(project.id, project.title)}
-                  >
-                    删除
-                  </button>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+                    <button
+                      type="button"
+                      className="projects__action"
+                      onClick={() => void handleDuplicate(project.id)}
+                    >
+                      复制
+                    </button>
+                    <button
+                      type="button"
+                      className="projects__action projects__action--danger"
+                      onClick={() => void handleDeleteOne(project)}
+                    >
+                      删除
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </>
       )}
 
       <p className="projects__footer">
