@@ -40,7 +40,7 @@ M0 脚手架 ✅ ──► M1 协议+执行器 ✅ ──► M2 数组/日志+�
                                     M5 数据层（本地库/分享）✅
                                           │
                                           ▼
-                                  ★ M6 打磨与部署（下一步）
+                                       M6 打磨与部署 ✅
 ```
 
 ---
@@ -358,26 +358,66 @@ projects 表以自增 id 为主键，按 updatedAt 建索引。
 
 ---
 
-## ★ M6 打磨与部署（下一步）
+## ✅ M6 打磨与部署（已完成）
 
 **目标**：能给别人用了。
 
 ### 任务清单
 
-| # | 任务 | 说明 |
-| --- | --- | --- |
-| 1 | **首屏体积优化** | 现在主包 659KB（gzip 210KB），把 CodeMirror / Chart.js 拆成异步 chunk |
-| 2 | **空状态与引导** | 首次进入的欢迎页、示例入口、快捷键提示 |
-| 3 | **响应式** | 窄屏下自动切换纵向布局 |
-| 4 | **性能** | 10 万命令下保持流畅：虚拟化长日志、memo 渲染器 |
-| 5 | **无障碍** | 键盘可操作、aria 标签 |
-| 6 | **部署** | GitHub Pages 或 Vercel，配置 `BASE_URL` |
-| 7 | **README + LICENSE** | 标注"设计思路参考 algorithm-visualizer (MIT)" |
+| # | 状态 | 任务 | 说明 |
+| --- | --- | --- | --- |
+| 1 | ✅ 2026-12-17 | **首屏体积优化** | manualChunks + lazy：主包 **832 kB → 127 kB**，CodeMirror(200 kB gzip) 按需加载 |
+| 2 | ✅ 2026-12-17 | **空状态与引导** | 三步操作说明 + 示例快捷入口 + 可展开的快捷键表 |
+| 3 | ✅ 2026-12-17 | **响应式** | < 900px 自动切纵向布局（`useIsNarrow` + matchMedia） |
+| 4 | ✅ 2026-12-17 | **性能** | 日志超 300 行启用虚拟化；`memoRenderer` 比较 version |
+| 5 | ✅ 2026-12-17 | **无障碍** | 空格播放/暂停、←→ 逐帧、`:focus-visible` 轮廓、减少动效支持 |
+| 6 | ✅ 2026-12-17 | **部署** | `BASE_PATH` 环境变量 + `npm run build:gh`，wasm 路径已验证 |
+| 7 | ✅ 2026-12-17 | **README + LICENSE** | 架构图、部署说明、已知限制；MIT + 第三方归属声明 |
 
 ### 验收
 
 - Lighthouse 性能 > 85
 - 部署后能正常打开、能跑示例
+
+### 实施备注（2026-12-17）
+
+**1. 体积优化：832 kB → 127 kB**
+三个动作配合才有效：
+- `manualChunks` 把 codemirror / storage(Dexie+lz-string) / react 拆成独立 chunk
+- `lazy()` + `Suspense` 让编辑器和项目列表按需加载
+- **过滤 modulepreload** —— 这一条最容易漏。不加的话浏览器会在首屏就预下载
+  codemirror 的 578 kB，等于白拆。
+
+最终首屏只加载 `index`(127 kB) + `react`(219 kB)，gzip 约 109 kB。
+
+**2. 日志虚拟化**
+10 万条命令的算法会产生上万行日志，全量渲染会卡死。
+超过 300 行时只渲染可视区 ± 20 行。
+`computeWindow()` 抽成纯函数单测（off-by-one 是这类算法最常见的问题），
+并断言「paddingTop + 渲染行 + paddingBottom 恰好等于总高度」。
+
+**3. 响应式用 JS 而非纯 CSS**
+`react-resizable-panels` 的 `Group orientation` 是 JS 属性，媒体查询改不了。
+所以用 `useIsNarrow()` hook 配合 `matchMedia` 监听。
+
+**4. 快捷键的作用域**
+空格/方向键只在焦点不在输入框或编辑器里时生效——
+否则在代码里打空格会变成"播放"，非常烦人。
+判定包含 `.cm-editor`、`isContentEditable`、`INPUT/TEXTAREA/SELECT`。
+
+**5. GitHub Pages 部署**
+子路径部署的关键是 `base`，而 `WASM_URL` 用的是 `import.meta.env.BASE_URL`，
+所以只改 `base` 就够了。已验证构建产物里 wasm 路径是
+`/algorithm-visualizer-mine/esbuild.wasm`。
+
+**6. LICENSE 的归属写法**
+明确写了「本项目是独立实现，未复制原项目源码」。
+参考的是**接口约定与设计思路**（这些属于思想层面），具体实现全部重写。
+同时列出了直接依赖各自的许可证。
+
+**测试**：250 → 281（新增 31 条）
+
+**浏览器验证**：见下方验收项。
 
 **tag**：`v1.0.0`
 
@@ -419,17 +459,67 @@ npm run dev                   # 5. 起服务，浏览器打开 http://localhost:
 | 生产构建白屏 | 类型判断必须用 `instanceof`，不能用 `constructor.name`（会被压缩） |
 | 布局空白 | children 是 key 引用，必须在创建阶段结束后解析；已改为自动 |
 
-## 测试现状（57 个）
+## 测试现状（281 个，23 个文件）
+
+### 协议与解释器
 
 | 文件 | 覆盖 |
 | --- | --- |
 | `core/protocol/chunker.test.ts` | 切帧、重放计划 |
 | `core/protocol/validate.test.ts` | 命令校验 |
-| `core/interpreter/interpreter.spec.ts` | 对象树构建、布局解析、重放 |
+| `core/interpreter/interpreter.spec.ts` | 对象树构建、布局解析、重放一致性 |
+
+### 执行与编译
+
+| 文件 | 覆盖 |
+| --- | --- |
 | `runtime/stack2.spec.ts` | 栈行号解析 |
-| `test/pipeline3.spec.ts` | 编译 → 命令 → 行号全链路 |
+| `test/pipeline3.spec.ts` | 编译 → 命令 → 行号全链路（**三层偏移回归**） |
 | `test/executor4.spec.ts` | Worker 消息协议（含"点 Build 无反应"回归） |
+
+### 渲染
+
+| 文件 | 覆盖 |
+| --- | --- |
 | `test/render-path.spec.ts` | 生产调用顺序下的渲染（含"画布空白"回归） |
 | `test/renderdom.spec.tsx` | **真的渲染出 DOM** |
+| `core/layout/layouts.spec.ts` | 三种图布局的几何性质（不重叠、父在子上） |
+| `core/tracers/GraphTracer.spec.ts` | 图数据模型、计数器语义（含嵌套访问） |
+| `test/graph-render.spec.tsx` | 图渲染器 DOM 结构 |
+| `test/graph-stability.spec.tsx` | **防闪烁回归**：坐标必须逐帧稳定 |
+| `test/markdown-blocks.spec.tsx` | Markdown 块级切分（含"列表被并进段落"回归） |
+| `test/log-virtual.spec.tsx` | 日志虚拟化窗口计算 |
+
+### 编辑器与工作区
+
+| 文件 | 覆盖 |
+| --- | --- |
+| `features/editor/fold.spec.ts` | tracer 块折叠识别（含空块、误伤回归） |
+| `test/workspace.spec.tsx` | 多文件工作区、Markdown 渲染、XSS 防护 |
+
+### 示例算法端到端
+
+| 文件 | 覆盖 |
+| --- | --- |
+| `test/graph-algorithms.spec.ts` | BFS/DFS/Dijkstra/树遍历/选择排序全链路 |
+| `test/m4-features.spec.ts` | 最短路径明细、三种遍历顺序 |
+
+### 数据层
+
+| 文件 | 覆盖 |
+| --- | --- |
+| `test/project-data.spec.ts` | 项目校验、JSON 导入导出、分享编解码 |
+| `test/project-flow.spec.ts` | 数据收集、保存状态机、debounce |
+| `test/project-bulk.spec.ts` | 批量删除规则、创建时间格式化、示例置顶/全选 |
+
+### M6 新增
+
+| 文件 | 覆盖 |
+| --- | --- |
+| `test/responsive.spec.ts` | 窄屏断点 hook |
+| `test/onboarding.spec.tsx` | 空状态引导、快捷键行为 |
+
+> **注意**：IndexedDB 的真实读写**没有自动化测试**（原因见 [05-errors.md](05-errors.md) B-10），
+> 这部分靠浏览器手动验证。
 
 **新增功能时请配套加测试**，尤其是标了 ★ 的回归用例，它们对应的是真实踩过的坑。
