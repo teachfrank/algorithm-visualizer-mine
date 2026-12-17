@@ -47,3 +47,6 @@ Thumbs.db
 
 # 依赖锁定文件（以 pnpm-lock.yaml / package.json 为准）
 package-lock.json
+
+# 历史清理前的备份包（不入库）
+*.bundle
