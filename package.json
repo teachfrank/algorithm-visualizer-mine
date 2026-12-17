@@ -15,7 +15,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "postinstall": "node scripts/copy-wasm.mjs",
-    "copy-wasm": "node scripts/copy-wasm.mjs"
+    "copy-wasm": "node scripts/copy-wasm.mjs",
+    "preview:gh": "vite preview --base=/algorithm-visualizer-mine/",
+    "build:gh": "node scripts/build-gh.mjs"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",

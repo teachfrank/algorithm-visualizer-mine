@@ -14,6 +14,16 @@ import { fileURLToPath, URL } from 'node:url';
  *  - Dexie / lz-string（项目库与分享）只在用到时才加载
  */
 export default defineConfig({
+  /**
+   * 部署子路径（M6-6）。
+   *
+   * GitHub Pages 的项目站点部署在 https://<user>.github.io/<repo>/ 下，
+   * 资源必须带这个前缀才能加载。用环境变量传入，本地开发时为空。
+   *
+   * 用法：`BASE_PATH=/algorithm-visualizer-mine/ npm run build`
+   * 或直接用 `npm run build:gh`（见 package.json）。
+   */
+  base: process.env.BASE_PATH ?? '/',
   plugins: [react()],
   resolve: {
     alias: {
@@ -30,6 +40,13 @@ export default defineConfig({
   build: {
     // 拆包后单个 chunk 超过 600 kB 才提示（默认 500 太敏感）
     chunkSizeWarningLimit: 600,
+    // 懒加载的 chunk（编辑器/存储）不要预加载——
+    // 否则浏览器一开始就下载 codemirror 的 578 kB，等于白拆。
+    modulePreload: {
+      polyfill: true,
+      resolveDependencies: (_filename, deps) =>
+        deps.filter((dep) => !/codemirror|storage|CodeEditor|ProjectList/.test(dep)),
+    },
     rollupOptions: {
       output: {
         manualChunks: (id) => {
