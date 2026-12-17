@@ -144,8 +144,8 @@ export function ProjectList({ onOpened }: { onOpened: () => void }) {
     }
 
     useWorkspaceStore.getState().loadProject(stored.files, stored.activeFileName);
-    useProjectStore.getState().setProject(id, stored.title);
-    useProjectStore.getState().setSaveState('saved');
+    // 打开的是已存在的项目 → 不是草稿，后续编辑直接更新这一条
+    useProjectStore.getState().openSavedProject(id, stored.title);
     onOpened();
   };
 
@@ -158,8 +158,7 @@ export function ProjectList({ onOpened }: { onOpened: () => void }) {
     if (!stored) return;
 
     useWorkspaceStore.getState().loadProject(stored.files, stored.activeFileName);
-    useProjectStore.getState().setProject(id, stored.title);
-    useProjectStore.getState().setSaveState('saved');
+    useProjectStore.getState().openSavedProject(id, stored.title);
     onOpened();
   };
 

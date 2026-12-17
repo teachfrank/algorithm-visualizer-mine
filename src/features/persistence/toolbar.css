@@ -217,3 +217,103 @@
 .projects__item--sample {
   background: rgba(246, 193, 119, 0.04);
 }
+
+/* ---------- 保存命名对话框（2026-12-17） ---------- */
+
+.naming-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(0, 0, 0, 0.55);
+  backdrop-filter: blur(2px);
+}
+
+.naming {
+  width: min(420px, 100%);
+  padding: 20px;
+  border-radius: 10px;
+  border: 1px solid var(--av-border);
+  background: var(--av-bg-elevated);
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+}
+
+.naming__title {
+  margin: 0 0 6px;
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--av-text);
+}
+
+.naming__hint {
+  margin: 0 0 14px;
+  font-size: 12.5px;
+  color: var(--av-text-dim);
+  line-height: 1.6;
+}
+
+.naming__input {
+  width: 100%;
+  padding: 8px 11px;
+  font: inherit;
+  font-size: 13.5px;
+  color: var(--av-text);
+  background: #0d0d0d;
+  border: 1px solid var(--av-border);
+  border-radius: var(--av-radius);
+  outline: none;
+  box-sizing: border-box;
+}
+
+.naming__input:focus {
+  border-color: var(--av-accent);
+}
+
+.naming__input::placeholder {
+  color: #5a5a5a;
+}
+
+.naming__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.naming__cancel,
+.naming__ok {
+  min-height: 32px;
+  padding: 0 16px;
+  font-size: 13px;
+  border-radius: var(--av-radius);
+  cursor: pointer;
+  border: 1px solid var(--av-border);
+}
+
+.naming__cancel {
+  color: var(--av-text-dim);
+  background: transparent;
+}
+
+.naming__cancel:hover {
+  color: var(--av-text);
+  border-color: var(--av-text-dim);
+}
+
+.naming__ok {
+  color: #ffffff;
+  background: #1f5fae;
+  border-color: #1f5fae;
+}
+
+.naming__ok:hover:not(:disabled) {
+  background: #2a6fc4;
+  border-color: #2a6fc4;
+}
+
+.naming__ok:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}

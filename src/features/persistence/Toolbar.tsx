@@ -1,5 +1,11 @@
 import { useCallback, useRef, useState } from 'react';
-import { useProjectStore, saveNow, downloadProject, importProjectFile } from '@/stores/projectStore';
+import {
+  useProjectStore,
+  saveNow,
+  saveAsNewProject,
+  downloadProject,
+  importProjectFile,
+} from '@/stores/projectStore';
 import { collectProjectData } from '@/stores/projectStore';
 import { buildShareUrl, isShareTooLong } from '@/data/share';
 import './toolbar.css';
@@ -18,7 +24,11 @@ export function Toolbar({ onShowProjects }: { onShowProjects: () => void }) {
   const readOnly = useProjectStore((s) => s.readOnly);
   const autoSave = useProjectStore((s) => s.autoSave);
   const setAutoSave = useProjectStore((s) => s.setAutoSave);
+  const isDraft = useProjectStore((s) => s.isDraft);
 
+  /** 命名对话框：点击保存时若还没命名过，就弹出来让用户起名。 */
+  const [naming, setNaming] = useState(false);
+  const [nameDraft, setNameDraft] = useState('');
   const [editingTitle, setEditingTitle] = useState(false);
   const [draft, setDraft] = useState(title);
   const [toast, setToast] = useState<string | null>(null);
@@ -66,10 +76,35 @@ export function Toolbar({ onShowProjects }: { onShowProjects: () => void }) {
     }
   };
 
+  /**
+   * 点「保存」。
+   *
+   * 分两种情况（2026-12-17 需求）：
+   *  - 还在草稿里（没命名过）→ 弹出命名对话框，让用户给这次保存起名
+   *  - 已经关联了项目 → 直接更新，不再打扰
+   */
   const handleSave = async (): Promise<void> => {
+    if (isDraft) {
+      setNameDraft(title === '未命名项目' || title.startsWith('示例') ? '' : title);
+      setNaming(true);
+      return;
+    }
+
     await saveNow();
     const state = useProjectStore.getState().saveState;
     showToast(state === 'error' ? '保存失败' : '已保存');
+  };
+
+  /** 命名对话框确认：作为新项目落库。 */
+  const confirmName = async (): Promise<void> => {
+    const name = nameDraft.trim();
+    if (!name) {
+      showToast('请先输入项目名称');
+      return;
+    }
+    setNaming(false);
+    const ok = await saveAsNewProject(name);
+    showToast(ok ? `已保存为「${name}」` : '保存失败');
   };
 
   return (
@@ -106,7 +141,14 @@ export function Toolbar({ onShowProjects }: { onShowProjects: () => void }) {
         </button>
       )}
 
-      {!readOnly && <SaveIndicator state={saveState} lastSavedAt={lastSavedAt} error={saveError} />}
+      {!readOnly && (
+        <SaveIndicator
+          state={saveState}
+          lastSavedAt={lastSavedAt}
+          error={saveError}
+          isDraft={isDraft}
+        />
+      )}
 
       <div className="toolbar__actions">
         {!readOnly && (
@@ -165,6 +207,44 @@ export function Toolbar({ onShowProjects }: { onShowProjects: () => void }) {
           {toast}
         </div>
       )}
+
+      {/* 命名对话框（2026-12-17 需求：保存时给这次保存起个名字） */}
+      {naming && (
+        <div className="naming-overlay" role="dialog" aria-modal="true" aria-labelledby="naming-title">
+          <div className="naming">
+            <h3 className="naming__title" id="naming-title">
+              保存为新项目
+            </h3>
+            <p className="naming__hint">给这个项目起个名字，方便以后在列表里找到。</p>
+            <input
+              className="naming__input"
+              value={nameDraft}
+              autoFocus
+              placeholder="例如：冒泡排序练习"
+              maxLength={60}
+              onChange={(e) => setNameDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') void confirmName();
+                if (e.key === 'Escape') setNaming(false);
+              }}
+              aria-label="项目名称"
+            />
+            <div className="naming__actions">
+              <button type="button" className="naming__cancel" onClick={() => setNaming(false)}>
+                取消
+              </button>
+              <button
+                type="button"
+                className="naming__ok"
+                onClick={() => void confirmName()}
+                disabled={!nameDraft.trim()}
+              >
+                保存
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -174,11 +254,17 @@ function SaveIndicator({
   state,
   lastSavedAt,
   error,
+  isDraft,
 }: {
   state: string;
   lastSavedAt: number | null;
   error: string | null;
+  isDraft: boolean;
 }) {
+  // 草稿状态优先：还没落库时，任何「已保存」都是误导
+  if (isDraft) {
+    return <span className="save-state save-state--idle">草稿（未保存）</span>;
+  }
   if (state === 'saving') {
     return <span className="save-state save-state--busy">保存中…</span>;
   }
@@ -199,5 +285,5 @@ function SaveIndicator({
     });
     return <span className="save-state save-state--ok">已保存 {time}</span>;
   }
-  return <span className="save-state save-state--idle">本地草稿</span>;
+  return <span className="save-state save-state--idle">草稿（未保存）</span>;
 }

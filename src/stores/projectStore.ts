@@ -40,8 +40,23 @@ interface ProjectState {
    */
   autoSave: boolean;
   setAutoSave: (enabled: boolean) => void;
+  /**
+   * 是否为「未保存的草稿」（2026-12-17 需求）。
+   *
+   * 用来解决「测一个算法就多一个项目」的问题：
+   *  - true  = 还没保存过，内容可以随便换（切示例、试算法都不写盘）
+   *  - false = 已存在于数据库，改动就是更新那一条
+   *
+   * 首次点「保存」或「保存为新项目」时会变成 false。
+   */
+  isDraft: boolean;
 
+  /** 关联到一个已有项目 / 草稿。id 为 null 且 isDraft 为 true 表示纯草稿。 */
   setProject: (id: number | null, title: string) => void;
+  /** 打开一个已保存的项目（不是草稿）。 */
+  openSavedProject: (id: number, title: string) => void;
+  /** 重置为纯草稿状态（换示例、新建时用）。 */
+  setDraft: (title: string) => void;
   setTitle: (title: string) => void;
   setSaveState: (state: SaveState, error?: string | null) => void;
   setReadOnly: (readOnly: boolean) => void;
@@ -74,9 +89,38 @@ export const useProjectStore = create<ProjectState>((set, get) => ({
   saveError: null,
   readOnly: false,
   autoSave: readAutoSaveFlag(),
+  isDraft: true,
 
   setProject: (id, title) =>
-    set({ projectId: id, title, saveState: 'idle', saveError: null, lastSavedAt: null }),
+    set({
+      projectId: id,
+      title,
+      // 有 id 说明已经落库；没有则是草稿
+      isDraft: id === null,
+      saveState: 'idle',
+      saveError: null,
+      lastSavedAt: null,
+    }),
+
+  openSavedProject: (id, title) =>
+    set({
+      projectId: id,
+      title,
+      isDraft: false,
+      saveState: 'saved',
+      saveError: null,
+      lastSavedAt: null,
+    }),
+
+  setDraft: (title) =>
+    set({
+      projectId: null,
+      title,
+      isDraft: true,
+      saveState: 'idle',
+      saveError: null,
+      lastSavedAt: null,
+    }),
 
   setTitle: (title) => set({ title, saveState: 'dirty' }),
 
@@ -120,28 +164,61 @@ let savePromise: Promise<void> | null = null;
 
 export const SAVE_DEBOUNCE_MS = 3000;
 
-/** 立即保存（不 debounce）。 */
-export const saveNow = async (): Promise<void> => {
+/**
+ * 立即保存到数据库。
+ *
+ * @param options.force
+ *   为 true 时**即使当前是草稿也会落库**（用户主动点「保存」/「保存为新项目」）。
+ *   为 false（默认）时，草稿状态**不写盘**——这是解决
+ *   「测一个算法就多一个项目」的关键（见 05-errors.md D-3）。
+ *
+ *   自动保存、页面关闭时的强制保存都走默认值，
+ *   所以你在草稿里随便切算法、改代码，都不会往库里塞新项目。
+ *
+ * @param options.title
+ *   指定新项目的名字（用户点「保存为新项目」时传入）。
+ *
+ * @returns 是否真的写盘了（草稿且未强制时返回 false）。
+ */
+export interface SaveOptions {
+  force?: boolean;
+  title?: string;
+}
+
+export const saveNow = async (options: SaveOptions = {}): Promise<boolean> => {
   if (saveTimer !== null) {
     clearTimeout(saveTimer);
     saveTimer = null;
   }
   // 合并并发保存：已有保存在进行时直接复用
-  if (savePromise) return savePromise;
+  if (savePromise) {
+    await savePromise;
+    return true;
+  }
 
   const projectState = useProjectStore.getState();
-  if (projectState.readOnly) return;
+  if (projectState.readOnly) return false;
 
-  const data = collectProjectData(projectState.title);
+  // ★ 草稿 + 非强制 → 不落库
+  //   这样切换示例、试各种算法都只是内存里的草稿，不会污染项目列表。
+  if (projectState.isDraft && !options.force) {
+    return false;
+  }
+
+  const title = options.title?.trim() || projectState.title;
+  const data = collectProjectData(title);
   projectState.setSaveState('saving');
 
   savePromise = (async () => {
     try {
       // 动态导入，避免 IndexedDB 相关代码进首屏
       const { saveProject } = await import('@/data/projectDb');
+      // 指定了 title 且当前是草稿 → 作为新项目插入
       const id = await saveProject(useProjectStore.getState().projectId, data);
       useProjectStore.setState({
         projectId: id,
+        title,
+        isDraft: false,
         saveState: 'saved',
         lastSavedAt: Date.now(),
         saveError: null,
@@ -151,12 +228,26 @@ export const saveNow = async (): Promise<void> => {
         saveState: 'error',
         saveError: error instanceof Error ? error.message : String(error),
       });
-    } finally {
-      savePromise = null;
     }
   })();
 
-  return savePromise;
+  await savePromise;
+  savePromise = null;
+  return true;
+};
+
+/**
+ * 草稿第一次保存：把它变成一个真正的新项目。
+ *
+ * 与 saveNow({force:true}) 的区别是强制新建（projectId 置空），
+ * 避免之前残留的 id 导致「更新到别人的项目」。
+ */
+export const saveAsNewProject = async (title: string): Promise<boolean> => {
+  const name = title.trim();
+  if (!name) return false;
+
+  useProjectStore.setState({ projectId: null, isDraft: true });
+  return saveNow({ force: true, title: name });
 };
 
 /** 标记为脏并安排一次保存。 */
@@ -213,7 +304,9 @@ export const importProjectFile = async (file: File): Promise<void> => {
 
   const { useWorkspaceStore: ws } = await import('@/stores/workspaceStore');
   ws.getState().loadProject(data.files, data.activeFileName);
-  useProjectStore.getState().setProject(null, data.title);
+
+  // 导入是一个明确动作，应当直接落库（不受草稿规则限制）
+  useProjectStore.getState().setDraft(data.title);
   useProjectStore.getState().setSaveState('dirty');
-  await saveNow();
+  await saveAsNewProject(data.title || '导入的项目');
 };

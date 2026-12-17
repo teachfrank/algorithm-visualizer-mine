@@ -119,8 +119,9 @@ export default function App() {
       const entry = algorithms.find((a) => a.id === id);
       if (!entry) return;
       loadProject(entry.files, 'code.ts');
-      // 载入示例时同步项目标题
-      useProjectStore.getState().setProject(null, entry.title);
+      // 载入示例 = 进入「草稿」状态：只是内存里的预览，
+      // 不会自动写进项目列表（2026-12-17 需求：试算法不该产生一堆项目）
+      useProjectStore.getState().setDraft(entry.title);
       runNow(entry.code, entry.language);
     },
     [loadProject, runNow],
@@ -137,7 +138,7 @@ export default function App() {
       const data = decodeShare(shared);
       if (data) {
         loadProject(data.files, data.activeFileName);
-        useProjectStore.getState().setProject(null, data.title);
+        useProjectStore.getState().setDraft(data.title);
         useProjectStore.getState().setReadOnly(true);
         // 分享页自动跑一次主文件
         const main = data.files.find((f) => f.name === data.activeFileName) ?? data.files[0];
@@ -172,7 +173,7 @@ export default function App() {
     })();
 
     loadProject(first.files, 'code.ts');
-    useProjectStore.getState().setProject(null, '示例1');
+    useProjectStore.getState().setDraft('示例1');
     runNow(first.code, first.language);
     // 只在挂载时执行一次
     // eslint-disable-next-line react-hooks/exhaustive-deps
