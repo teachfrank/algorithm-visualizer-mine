@@ -49,6 +49,62 @@ export function Player() {
     };
   }, [playing]);
 
+  /**
+   * 全局键盘快捷键（M6-5 无障碍）。
+   *
+   * 空格播放/暂停，左右箭头逐帧。
+   * 只在焦点不在输入框/编辑器里时生效——
+   * 否则在代码里打空格会变成"播放"，非常烦人。
+   */
+  useEffect(() => {
+    const isTypingTarget = (target: EventTarget | null): boolean => {
+      const el = target as HTMLElement | null;
+      if (!el) return false;
+      const tag = el.tagName;
+      return (
+        tag === 'INPUT' ||
+        tag === 'TEXTAREA' ||
+        tag === 'SELECT' ||
+        el.isContentEditable ||
+        // CodeMirror 的输入区
+        el.closest('.cm-editor') !== null
+      );
+    };
+
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (isTypingTarget(event.target)) return;
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
+
+      const state = usePlayerStore.getState();
+
+      if (event.code === 'Space') {
+        if (state.chunks.length === 0) return;
+        event.preventDefault();
+        if (state.playing) {
+          state.setPlaying(false);
+        } else {
+          if (state.cursor >= state.chunks.length) state.setCursor(0);
+          state.setPlaying(true);
+        }
+        return;
+      }
+
+      if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        state.next();
+        return;
+      }
+
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        state.prev();
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
   const handleBuild = async () => {
     const active = getActiveFile(useWorkspaceStore.getState());
     // .md / .json 这类文件不能运行，按钮已是禁用态，这里再兜一层

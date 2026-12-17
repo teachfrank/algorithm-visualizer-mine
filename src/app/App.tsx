@@ -15,6 +15,7 @@ const CodeEditor = lazy(() =>
 );
 import { revealLine } from '@/features/editor/highlight';
 import { VisualizationCanvas } from '@/core/renderers/VisualizationCanvas';
+import { EmptyState } from '@/core/renderers/EmptyState';
 import { renderMarkdown } from '@/core/renderers/MarkdownRenderer';
 import { usePlayerStore } from '@/stores/playerStore';
 import { useWorkspaceStore, getActiveFile, type WorkspaceError } from '@/stores/workspaceStore';
@@ -277,8 +278,10 @@ export default function App() {
         <Panel defaultSize={42} minSize={20} className="app__panel">
           {showReadme ? (
             <ReadmeView content={file.content} />
-          ) : (
+          ) : root ? (
             <VisualizationCanvas root={root} version={version} />
+          ) : (
+            <EmptyState onLoadExample={loadAlgorithm} />
           )}
         </Panel>
         <Separator className="app__resize-handle" />
