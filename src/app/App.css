@@ -314,3 +314,12 @@
   min-height: 0;
   overflow: hidden;
 }
+/* 懒加载占位（M6-1） */
+.app__lazy-placeholder {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  color: var(--av-text-dim);
+  font-size: 12.5px;
+  font-family: var(--av-font-mono);
+}

@@ -1,7 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Group, Panel, Separator } from 'react-resizable-panels';
 import { Player } from '@/features/player/Player';
-import { CodeEditor } from '@/features/editor/CodeEditor';
+import { lazy, Suspense } from 'react';
+
+/**
+ * 代码编辑器懒加载（M6-1）。
+ *
+ * CodeMirror 全家桶压缩前约 578 kB，占首屏体积的一大半。
+ * 首屏先画出播放器和可视化区，编辑器区域显示一行占位——
+ * 用户能立刻看到「界面出来了」，而不是白屏等半天。
+ */
+const CodeEditor = lazy(() =>
+  import('@/features/editor/CodeEditor').then((m) => ({ default: m.CodeEditor })),
+);
 import { revealLine } from '@/features/editor/highlight';
 import { VisualizationCanvas } from '@/core/renderers/VisualizationCanvas';
 import { renderMarkdown } from '@/core/renderers/MarkdownRenderer';
@@ -9,7 +20,10 @@ import { usePlayerStore } from '@/stores/playerStore';
 import { useWorkspaceStore, getActiveFile, type WorkspaceError } from '@/stores/workspaceStore';
 import { useProjectStore, saveNow } from '@/stores/projectStore';
 import { getEditorView } from '@/stores/editorViewStore';
-import { ProjectList } from '@/features/persistence/ProjectList';
+/** 项目列表也用到大体积依赖（Dexie），按需加载。 */
+const ProjectList = lazy(() =>
+  import('@/features/persistence/ProjectList').then((m) => ({ default: m.ProjectList })),
+);
 import { Toolbar } from '@/features/persistence/Toolbar';
 import { useAutoSave } from '@/features/persistence/useAutoSave';
 import { decodeShare, readShareFromLocation } from '@/data/share';
@@ -190,7 +204,9 @@ export default function App() {
           <Toolbar onShowProjects={() => setView('projects')} />
         </header>
         <main className="app__body app__body--full">
-          <ProjectList onOpened={() => setView('editor')} />
+          <Suspense fallback={<div className="app__lazy-placeholder">正在加载项目列表…</div>}>
+            <ProjectList onOpened={() => setView('editor')} />
+          </Suspense>
         </main>
       </div>
     );
@@ -260,7 +276,9 @@ export default function App() {
         </Panel>
         <Separator className="app__resize-handle" />
         <Panel defaultSize={58} minSize={20} className="app__panel">
-          <CodeEditor />
+          <Suspense fallback={<div className="app__lazy-placeholder">正在加载编辑器…</div>}>
+            <CodeEditor />
+          </Suspense>
         </Panel>
       </Group>
     </div>
