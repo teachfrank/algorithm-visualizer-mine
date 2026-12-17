@@ -323,3 +323,97 @@
   font-size: 12.5px;
   font-family: var(--av-font-mono);
 }
+/* ---------- 响应式（M6-3） ---------- */
+
+/* 分隔条方向随布局变化：纵向布局时是水平条 */
+.app__body[data-panel-group-direction='vertical'] .app__resize-handle,
+.app__resize-handle[data-resize-handle-orientation='horizontal'] {
+  width: auto;
+  height: 4px;
+}
+
+/* 窄屏：顶栏换行，避免按钮被挤出去 */
+@media (max-width: 899px) {
+  .app__header {
+    flex-wrap: wrap;
+    gap: 8px;
+    padding: 8px 12px;
+  }
+
+  .app__brand {
+    flex: 1 1 auto;
+  }
+
+  .app__select {
+    max-width: 100%;
+    flex: 1 1 160px;
+  }
+
+  .toolbar {
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .toolbar__title {
+    max-width: 140px;
+  }
+
+  .toolbar__btn {
+    padding: 4px 8px;
+    font-size: 11.5px;
+  }
+
+  /* 画布在窄屏下不该独占整屏，给视频区留出比例 */
+  .canvas,
+  .readme {
+    border-right: none;
+    border-bottom: 1px solid var(--av-border);
+  }
+
+  /* 播放控制条换行 */
+  .player {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
+  .player__progress {
+    flex: 1 1 100%;
+    order: 10;
+  }
+}
+
+/* 超窄屏（手机竖屏）：进一步压缩 */
+@media (max-width: 560px) {
+  .app__logo {
+    width: 26px;
+    height: 26px;
+    font-size: 11px;
+  }
+
+  .app__title {
+    font-size: 13px;
+  }
+
+  .app__subtitle {
+    font-size: 10.5px;
+  }
+
+  .toolbar__switch-label,
+  .save-state--idle {
+    display: none;
+  }
+
+  .projects {
+    padding: 12px;
+  }
+
+  .projects__item {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .projects__actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}

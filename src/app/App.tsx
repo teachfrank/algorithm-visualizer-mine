@@ -29,6 +29,7 @@ import { useAutoSave } from '@/features/persistence/useAutoSave';
 import { decodeShare, readShareFromLocation } from '@/data/share';
 import { algorithms } from '@/data/catalog';
 import { build } from '@/features/build';
+import { useIsNarrow } from '@/app/useIsNarrow';
 import './App.css';
 
 const ERROR_TITLES: Record<WorkspaceError['kind'], string> = {
@@ -97,6 +98,8 @@ export default function App() {
   const cursor = usePlayerStore((s) => s.cursor);
 
   const [view, setView] = useState<View>('editor');
+  // 窄屏（M6-3）：左右布局改成上下布局
+  const isNarrow = useIsNarrow();
   // 必须订阅，不能在 JSX 里直接读 getState()——那样状态变了不会重新渲染
   const readOnly = useProjectStore((s) => s.readOnly);
 
@@ -266,7 +269,11 @@ export default function App() {
         </div>
       )}
 
-      <Group orientation="horizontal" className="app__body" id="av-main-layout">
+      <Group
+        orientation={isNarrow ? 'vertical' : 'horizontal'}
+        className="app__body"
+        id="av-main-layout"
+      >
         <Panel defaultSize={42} minSize={20} className="app__panel">
           {showReadme ? (
             <ReadmeView content={file.content} />

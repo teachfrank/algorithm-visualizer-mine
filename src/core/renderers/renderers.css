@@ -510,3 +510,22 @@
   stroke-width: 1.5;
   stroke-dasharray: 4 3;
 }
+
+/* 控制台行数标记（M6-4） */
+.log-count {
+  float: right;
+  font-size: 10.5px;
+  font-weight: 400;
+  font-family: var(--av-font-mono);
+  color: var(--av-text-dim);
+  opacity: 0.75;
+}
+
+/* 虚拟化要求行高固定，否则 scrollTop 换算会错位 */
+.log-line {
+  height: 20px;
+  line-height: 20px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
