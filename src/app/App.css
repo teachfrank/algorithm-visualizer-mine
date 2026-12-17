@@ -597,3 +597,34 @@ input[type='range']:focus-visible {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ---------- 触摸目标兜底（M6 无障碍） ---------- */
+
+/*
+ * Lighthouse 建议交互元素至少 24x24 且彼此间距 >= 8px。
+ * 这里给几个偏小的图标按钮补足，避免逐个调样式遗漏。
+ */
+.toolbar__btn,
+.toolbar__switch,
+.projects__action,
+.graph-reset,
+.app__error-link,
+.app__readonly-btn {
+  min-height: 24px;
+}
+
+.tabs__new {
+  min-width: 24px;
+  min-height: 24px;
+}
+
+/* 键盘焦点可见（覆盖所有交互元素） */
+a:focus-visible,
+button:focus-visible,
+[role='button']:focus-visible,
+summary:focus-visible,
+input:focus-visible,
+select:focus-visible {
+  outline: 2px solid #6cb0ff;
+  outline-offset: 2px;
+}

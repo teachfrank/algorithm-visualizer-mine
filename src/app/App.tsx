@@ -274,6 +274,10 @@ export default function App() {
         orientation={isNarrow ? 'vertical' : 'horizontal'}
         className="app__body"
         id="av-main-layout"
+        // Lighthouse 要求页面有主内容地标（M6 无障碍）。
+        // Group 本身渲染成 div，不能包 <main>（会破坏 flex 布局），所以用 role。
+        role="main"
+        aria-label="算法可视化工作区"
       >
         <Panel defaultSize={42} minSize={20} className="app__panel">
           {showReadme ? (

@@ -2,7 +2,7 @@
   display: flex;
   align-items: stretch;
   gap: 2px;
-  height: 34px;
+  height: 38px;
   flex: none;
   padding: 0 6px;
   background: #181818;
@@ -73,11 +73,12 @@
   outline: none;
 }
 
+/* 触摸目标：Lighthouse 要求 >= 24x24（M6 无障碍） */
 .tabs__close {
   display: grid;
   place-items: center;
-  width: 16px;
-  height: 16px;
+  width: 24px;
+  height: 24px;
   padding: 0;
   flex: none;
   font-size: 14px;

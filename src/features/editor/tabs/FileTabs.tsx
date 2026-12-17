@@ -7,6 +7,10 @@ import './tabs.css';
  *
  * 每个 Tab 可双击重命名；右侧 × 删除（仅剩一个文件时禁用）。
  * 末尾的「+」新建 code.ts 风格的源文件。
+ *
+ * 无障碍（M6 修正）：容器用 `<nav>`，每项用 `role="button"` + `aria-current`。
+ * 不用 `role="tablist"` / `role="tab"`，是因为每项里还嵌了一个「删除」按钮，
+ * 而 tab 角色只允许纯文本内容——嵌套交互元素会违反 ARIA 规则。
  */
 export function FileTabs() {
   const files = useWorkspaceStore((s) => s.files);
@@ -44,15 +48,15 @@ export function FileTabs() {
   };
 
   return (
-    <div className="tabs" role="tablist" aria-label="项目文件">
+    <nav className="tabs" aria-label="项目文件">
       {files.map((file) => {
         const active = file.id === activeId;
         return (
           <div
             key={file.id}
-            role="tab"
-            aria-selected={active}
-            tabIndex={active ? 0 : -1}
+            role="button"
+            tabIndex={0}
+            aria-current={active ? 'true' : undefined}
             className={`tabs__item${active ? ' tabs__item--active' : ''}`}
             onClick={() => setActive(file.id)}
             onDoubleClick={() => startRename(file.id, file.name)}
@@ -102,6 +106,6 @@ export function FileTabs() {
       <button type="button" className="tabs__new" onClick={handleCreate} title="新建文件" aria-label="新建文件">
         +
       </button>
-    </div>
+    </nav>
   );
 }

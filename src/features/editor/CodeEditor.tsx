@@ -38,7 +38,8 @@ import './editor.css';
 const readOnlyCompartment = new Compartment();
 
 const highlightStyle = HighlightStyle.define([
-  { tag: t.comment, color: '#6a9955', fontStyle: 'italic' },
+  // 注释色：原来的 #6a9955 对比度约 4.2:1，提到 #7cb86a 后约 5.5:1（M6 无障碍）
+  { tag: t.comment, color: '#7cb86a', fontStyle: 'italic' },
   { tag: [t.keyword, t.controlKeyword, t.moduleKeyword], color: '#c586c0' },
   { tag: [t.string, t.special(t.string)], color: '#ce9178' },
   { tag: [t.number, t.bool, t.null], color: '#b5cea8' },
@@ -227,7 +228,14 @@ export function CodeEditor() {
   return (
     <div className="editor-host">
       <FileTabs />
-      <div className={`editor${ready ? '' : ' editor--static'}`} ref={hostRef} />
+      <div
+        className={`editor${ready ? '' : ' editor--static'}`}
+        ref={hostRef}
+        // Lighthouse 要求可编辑区域有可访问名称（M6 无障碍）
+        role="textbox"
+        aria-label={`代码编辑器：${file.name}`}
+        aria-multiline="true"
+      />
     </div>
   );
 }

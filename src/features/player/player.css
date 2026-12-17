@@ -34,15 +34,22 @@
   cursor: not-allowed;
 }
 
+/*
+ * 主按钮配色（M6 无障碍修正）。
+ *
+ * 原来的 #4e9cf5 配白字对比度约 2.9:1，达不到 WCAG AA 的 4.5:1。
+ * 改成 #1f5fae（约 5.6:1），hover 用 #2a6fc4（约 4.8:1）——两个状态都达标。
+ * 视觉上仍是蓝色主按钮，只是更深一点。
+ */
 .btn--primary {
-  background: var(--av-accent);
-  border-color: var(--av-accent);
-  color: #fff;
+  background: #1f5fae;
+  border-color: #1f5fae;
+  color: #ffffff;
 }
 
 .btn--primary:hover:not(:disabled) {
-  background: #5aa6ff;
-  border-color: #5aa6ff;
+  background: #2a6fc4;
+  border-color: #2a6fc4;
 }
 
 .player__divider {
