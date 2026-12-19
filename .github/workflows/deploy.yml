@@ -31,11 +31,17 @@ jobs:
         with:
           node-version: 20
 
-      # 用 --ignore-scripts 跳过 postinstall：
-      # 它会把 esbuild.wasm 复制到 public/，但那步在 CI 里不需要
-      # （build:gh 之前会单独执行 copy-wasm）
+      # 用 `npm ci` 而不是 `npm install`：
+      #  - CI 里必须可复现，npm ci 严格按 package-lock.json 安装
+      #  - 它会在版本不匹配时直接失败，不会偷偷升级依赖
+      #
+      # --ignore-scripts 跳过 postinstall（copy-wasm 在下一步单独执行）；
+      # --userconfig 指向一个空配置，绕过仓库内 .npmrc 里的 pnpm 专用选项
+      # （store-dir / cache-dir / node-linker 对 npm 无意义，且会让缓存路径变乱）
       - name: Install dependencies
-        run: npm install --ignore-scripts
+        run: |
+          echo "" > /tmp/npmrc-ci
+          npm ci --ignore-scripts --userconfig /tmp/npmrc-ci
 
       - name: Copy esbuild wasm
         run: node scripts/copy-wasm.mjs
