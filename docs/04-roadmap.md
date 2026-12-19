@@ -395,6 +395,32 @@ tabs 的 ARIA 角色冲突、编辑器缺少可访问名称、Build 按钮与注
 > 注：这是在**开发服务器**上测的。生产构建有压缩与 tree-shaking，
 > 分数通常更高，所以上面的数字是**保守下限**。
 
+### 线上部署（2026-12-19）
+
+**访问地址**：https://teachfrank.github.io/algorithm-visualizer-mine/
+
+**方式**：GitHub Actions 自动部署（`.github/workflows/deploy.yml`），推送 `main` 即触发。
+
+**流程**：安装依赖 → 复制 wasm → 类型检查 → 306 条测试 → 构建 → 发布 Pages。
+
+**部署后发现的 3 个问题**（都是「本地正常、线上失败」）：
+
+| # | 问题 | 原因 | 记录 |
+| --- | --- | --- | --- |
+| 1 | CI 安装依赖失败 | `package-lock.json` 被 gitignore | — |
+| 2 | CI 测试失败 | Node 20 不支持 vitest 5（需 22+） | — |
+| 3 | **画布空白** | `new.target.name` 被压缩成单字母 | [05-errors](05-errors.md) B-12 |
+| 4 | **执行超时** | 编译复用了运行超时；wasm 每次重新下载 | [05-errors](05-errors.md) B-13 |
+
+**新增的本地自查工具**：`scripts/serve-gh.mjs` —— 模拟 Pages 子路径环境，
+可在本地复现「部署后才出现」的问题，不必每次都真推上去。
+
+```bash
+npm run build:gh
+node scripts/serve-gh.mjs
+# 打开 http://localhost:4180/algorithm-visualizer-mine/
+```
+
 ### 实施备注（2026-12-17）
 
 **1. 体积优化：832 kB → 127 kB**

@@ -90,14 +90,23 @@ src/
 
 ## 部署
 
-### GitHub Pages
+**线上地址**：https://teachfrank.github.io/algorithm-visualizer-mine/
+
+### GitHub Pages（已配置自动部署）
+
+推送 `main` 即触发 `.github/workflows/deploy.yml`：
+安装依赖 → 复制 wasm → 类型检查 → 跑测试 → 构建 → 发布。
+
+**本地想预览「部署后长什么样」**（子路径环境，能复现线上问题）：
 
 ```bash
 npm run build:gh
-# 把 dist/ 推到 gh-pages 分支
+node scripts/serve-gh.mjs
+# 打开 http://localhost:4180/algorithm-visualizer-mine/
 ```
 
-子路径写在 `scripts/build-gh.mjs` 里（默认 `/algorithm-visualizer-mine/`），按需修改。
+> 手动构建的旧方式仍可用：`npm run build:gh` 后把 `dist/` 推到 `gh-pages` 分支。
+> 子路径写在 `scripts/build-gh.mjs` 里（默认 `/algorithm-visualizer-mine/`），按需修改。
 
 ### Vercel / Netlify
 
