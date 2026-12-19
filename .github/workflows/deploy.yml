@@ -1,0 +1,69 @@
+name: Deploy to GitHub Pages
+
+# 推送 main 分支时自动构建并部署到 GitHub Pages。
+# 也可以在 Actions 页面手动触发（workflow_dispatch）。
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+# 允许 workflow 推送 Pages 产物、读取仓库内容
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# 同一时间只跑一个部署，新的推送会取消旧的
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      # 用 --ignore-scripts 跳过 postinstall：
+      # 它会把 esbuild.wasm 复制到 public/，但那步在 CI 里不需要
+      # （build:gh 之前会单独执行 copy-wasm）
+      - name: Install dependencies
+        run: npm install --ignore-scripts
+
+      - name: Copy esbuild wasm
+        run: node scripts/copy-wasm.mjs
+
+      - name: Typecheck
+        run: npx tsc -p tsconfig.app.json --noEmit
+
+      - name: Test
+        run: npx vitest run
+
+      - name: Build for GitHub Pages
+        run: npm run build:gh
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
