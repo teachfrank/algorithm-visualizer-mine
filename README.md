@@ -135,3 +135,5 @@ npm run build:gh
 
 设计思路参考 [algorithm-visualizer/algorithm-visualizer](https://github.com/algorithm-visualizer/algorithm-visualizer)（MIT），
 原项目版权归其作者所有。本项目是独立实现，未复制原项目源码。
+
+完整的第三方归属与依赖许可清单见 [NOTICE.md](NOTICE.md)。
