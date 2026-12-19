@@ -48,10 +48,16 @@ class FakeWorker {
   }
 }
 
-const installFakeWorker = (scripts: Script[]): void => {
+const installFakeWorker = async (scripts: Script[]): Promise<void> => {
   FakeWorker.instances = [];
   FakeWorker.scripts = scripts;
   vi.stubGlobal('Worker', FakeWorker as unknown as typeof globalThis.Worker);
+
+  // 编译器 worker 是持久化的（B-13：避免重复下载 wasm）。
+  // 假 Worker 按「实例出现顺序」分配脚本，跨用例复用会错位，
+  // 所以每个用例开始前强制重建。
+  const { __resetCompilerWorkerForTest } = await import('@/runtime/browserJsExecutor');
+  __resetCompilerWorkerForTest();
 };
 
 beforeEach(() => {
@@ -65,7 +71,7 @@ afterEach(() => {
 
 describe('BrowserJsExecutor 消息协议', () => {
   it('★ 忽略 { type: "ready" }，拿到真正的编译结果（回归：曾经永远不返回）', async () => {
-    installFakeWorker([
+    await installFakeWorker([
       (id, post) => {
         post({ type: 'ready' });
         setTimeout(() => post({ id, ok: true, output: 'void 0;', lineMap: [] }), 5);
@@ -83,7 +89,7 @@ describe('BrowserJsExecutor 消息协议', () => {
   });
 
   it('id 不匹配的消息被忽略', async () => {
-    installFakeWorker([
+    await installFakeWorker([
       (id, post) => {
         post({ type: 'ready' });
         post({ id: id + 1000, ok: true, output: 'wrong', lineMap: [] });
@@ -100,7 +106,7 @@ describe('BrowserJsExecutor 消息协议', () => {
   });
 
   it('编译失败时抛出带行号的 compile 错误', async () => {
-    installFakeWorker([
+    await installFakeWorker([
       (id, post) => {
         post({ type: 'ready' });
         setTimeout(
@@ -128,7 +134,7 @@ describe('BrowserJsExecutor 消息协议', () => {
   });
 
   it('初始化失败（init-error）会被报错', async () => {
-    installFakeWorker([
+    await installFakeWorker([
       (_id, post) => {
         setTimeout(() => post({ type: 'init-error', message: '缺少 wasmURL' }), 5);
       },
@@ -143,10 +149,17 @@ describe('BrowserJsExecutor 消息协议', () => {
     expect(error.message).toContain('wasmURL');
   });
 
-  it('超时会上报 timeout 并终止 worker', async () => {
-    installFakeWorker([
-      (_id, post) => {
-        post({ type: 'ready' }); // 永远不给结果
+  it('★ 运行阶段超时会上报 timeout 并终止 worker', async () => {
+    // 注意：编译阶段已改用独立的长超时（B-13，要容纳 wasm 下载），
+    // 所以 `timeoutMs` 只作用于**运行**阶段。这里让编译正常返回，
+    // 运行阶段永远不给结果，才能触发运行时超时。
+    await installFakeWorker([
+      (id, post) => {
+        post({ type: 'ready' });
+        setTimeout(() => post({ id, ok: true, output: 'void 0;', lineMap: [] }), 5);
+      },
+      () => {
+        // 运行 worker：故意不回应，制造死循环场景
       },
     ]);
 
@@ -157,11 +170,32 @@ describe('BrowserJsExecutor 消息协议', () => {
     };
 
     expect(error.kind).toBe('timeout');
-    expect(FakeWorker.instances[0]?.terminated).toBe(true);
+    // 运行 worker 被终止（就是第 2 个实例）
+    expect(FakeWorker.instances[1]?.terminated).toBe(true);
+  });
+
+  it('★ 编译阶段不受运行超时限制（B-13 回归）', async () => {
+    // 编译慢于 timeoutMs 也不该报超时——它有自己的 90s 超时
+    await installFakeWorker([
+      (id, post) => {
+        post({ type: 'ready' });
+        // 编译耗时 150ms，远超 timeoutMs=80
+        setTimeout(() => post({ id, ok: true, output: 'void 0;', lineMap: [] }), 150);
+      },
+      (id, post) => {
+        setTimeout(() => post({ id, ok: true, commands: [] }), 5);
+      },
+    ]);
+
+    const { BrowserJsExecutor } = await import('@/runtime/browserJsExecutor');
+    const executor = new BrowserJsExecutor({ timeoutMs: 80 });
+
+    // 不应抛 timeout
+    await expect(executor.execute('const a = 1;', 'ts')).resolves.toBeDefined();
   });
 
   it('不支持的语言直接拒绝', async () => {
-    installFakeWorker([]);
+    await installFakeWorker([]);
     const { BrowserJsExecutor } = await import('@/runtime/browserJsExecutor');
     const executor = new BrowserJsExecutor();
 
