@@ -26,10 +26,13 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # Node 版本必须是 22+：vitest 5 的 engines 是
+      # "^22.12.0 || ^24.0.0 || >=26.0.0"，Node 20 会直接崩。
+      # （最初写成 20，CI 在 Test 步骤失败，本地 Node 24 却正常。）
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
 
       # 用 `npm ci` 而不是 `npm install`：
       #  - CI 里必须可复现，npm ci 严格按 package-lock.json 安装
