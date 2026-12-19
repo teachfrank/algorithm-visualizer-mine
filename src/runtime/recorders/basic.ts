@@ -12,6 +12,8 @@ import { Recorder, Tracer, setRoot, type TracerLike } from '../recorderBase';
 /* ------------------------------------------------------------------ */
 
 export class Array1DTracer extends Tracer {
+  static override readonly typeName: string = 'Array1DTracer';
+
   constructor(title?: string) {
     super(title);
   }
@@ -51,6 +53,8 @@ export class Array1DTracer extends Tracer {
 /* ------------------------------------------------------------------ */
 
 export class Array2DTracer extends Tracer {
+  static override readonly typeName: string = 'Array2DTracer';
+
   constructor(title?: string) {
     super(title);
   }
@@ -97,6 +101,8 @@ export class Array2DTracer extends Tracer {
 /* ------------------------------------------------------------------ */
 
 export class LogTracer extends Recorder {
+  static override readonly typeName: string = 'LogTracer';
+
   constructor(title?: string) {
     super(title === undefined ? [] : [title]);
   }
@@ -129,6 +135,8 @@ export class LogTracer extends Recorder {
 /* ------------------------------------------------------------------ */
 
 export class MarkdownTracer extends Recorder {
+  static override readonly typeName: string = 'MarkdownTracer';
+
   constructor(title?: string) {
     super(title === undefined ? [] : [title]);
   }
@@ -171,12 +179,16 @@ export abstract class Layout extends Recorder {
 }
 
 export class HorizontalLayout extends Layout {
+  static override readonly typeName: string = 'HorizontalLayout';
+
   constructor(children: readonly (TracerLike | null | undefined)[] = []) {
     super(children);
   }
 }
 
 export class VerticalLayout extends Layout {
+  static override readonly typeName: string = 'VerticalLayout';
+
   constructor(children: readonly (TracerLike | null | undefined)[] = []) {
     super(children);
   }

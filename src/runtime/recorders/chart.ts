@@ -9,6 +9,8 @@ import { Recorder, Tracer, type TracerLike } from '../recorderBase';
 /* ------------------------------------------------------------------ */
 
 export class ChartTracer extends Tracer {
+  static override readonly typeName: string = 'ChartTracer';
+
   constructor(title?: string) {
     super(title);
   }
@@ -47,6 +49,8 @@ export class ChartTracer extends Tracer {
 /* ------------------------------------------------------------------ */
 
 export class ScatterTracer extends Recorder {
+  static override readonly typeName: string = 'ScatterTracer';
+
   constructor(title?: string) {
     super(title === undefined ? [] : [title]);
   }

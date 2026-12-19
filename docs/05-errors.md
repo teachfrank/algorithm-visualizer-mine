@@ -445,6 +445,92 @@ expect(planDeleteAll(projects, 2).toDelete).toHaveLength(2);
 **复发次数**：0
 
 
+---
+
+## B-12　部署后画布空白：`new.target.name` 被压缩 ⭐最隐蔽
+
+**现象**（2026-12-19）：本地 `npm run dev` 一切正常，
+部署到 GitHub Pages 后页面能打开、Build 也显示「✓ 343 条命令 · 78 帧」，
+**但左侧画布永远是空状态**「还没有可视化结果」。
+
+控制台**没有任何报错**，`#root` 也正常渲染了 15098 字符的 DOM。
+
+**这是「静默失败」——最难看出来的那种。**
+
+### 根因
+
+记录器用类名标识「创建了什么对象」：
+
+```ts
+const className = new.target.name;   // dev 下是 "Array1DTracer"
+```
+
+但生产构建压缩后：
+
+```js
+// 源码：class Array1DTracer extends Tracer { ... }
+// 压缩：var f = class extends Tracer { ... }
+```
+
+`new.target.name` 返回的是 **`"f"`**。
+
+于是解释器查表 `CREATORS["f"]` 找不到 → **对象从未创建** →
+`setRoot` 拿不到 target → `root` 为 `null` → 画布显示空状态。
+
+**Build 之所以「成功」，是因为编译和执行都没问题**，坏的是「命令 → 对象树」这一步。
+
+### 为什么 dev 环境正常
+
+Vite 开发服务器**不压缩代码**，类名完整保留。
+所以这个 bug 在开发阶段**完全不可见**，只有真正构建后才会暴露。
+
+### 怎么修
+
+每个类显式声明静态属性，不依赖运行时的变量名：
+
+```ts
+export abstract class Recorder {
+  static readonly typeName: string = 'Recorder';
+  protected constructor(args) {
+    const ctor = new.target as { typeName?: string };
+    const className = ctor?.typeName ?? 'Recorder';   // ← 读静态属性
+    ...
+  }
+}
+
+export class Array1DTracer extends Tracer {
+  static override readonly typeName: string = 'Array1DTracer';   // ← 显式声明
+}
+```
+
+**字符串常量压缩不会改动**，所以永远可靠。
+
+### 与 B-2 的关系
+
+B-2 说的是「不要用 `constructor.name` 做**分支判断**」，
+当时修法是用 `instanceof`。
+
+但这次是另一种场景：**把类名当数据记录下来**（写进命令流）。
+`instanceof` 在这里用不上（对象要通过字符串跨 worker 传递），
+所以必须显式声明名字。
+
+**教训的泛化**：
+> 凡是依赖「运行时名字」（`constructor.name` / `new.target.name` / `fn.name`）的地方，
+> 在压缩构建下都不可靠。要么改用 `instanceof`，要么显式声明名字常量。
+
+### 以后怎么防
+
+- **部署前必须用生产构建验证一次**（`npm run build && npm run preview`），
+  不能只看 dev。
+- 我这次做了一个 `scripts/serve-gh.mjs`，**模拟 GitHub Pages 的子路径环境**，
+  可以在本地复现线上问题。比直接猜快得多。
+- 更根本的：任何「dev 正常、build 异常」的现象，
+  第一个怀疑对象就是**压缩/内联/作用域提升导致的名称或类型信息丢失**。
+
+**复发次数**：0（但这是 B-2 同类问题的第二次出现，性质不同）
+
+---
+
 # C. 环境类：工具链与沙箱
 
 ## C-1　pnpm 完全不可用
@@ -707,3 +793,4 @@ B-5 那个列表 bug 修好后我补了 6 条测试。如果直接跑，「6 条
 | 2026-12-15 | M4 期间追加 4 条：B-6 树形布局选根错误、B-7 图表闪烁、B-8 tracer 未登记命名空间、B-9 两套同名类混用 |
 | 2026-12-15 | M5 期间追加 2 条：B-10 手写 IndexedDB 模拟器、B-11 测试里复制被测逻辑；新增 D 类「需求变更记录」 |
 | 2026-12-17 | M6 后追加 D-3：试算法产生垃圾项目（草稿概念） + 保存时命名 |
+| 2026-12-19 | 部署到 GitHub Pages 后追加 B-12：`new.target.name` 被压缩导致画布空白 |

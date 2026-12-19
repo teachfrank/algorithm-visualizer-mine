@@ -11,6 +11,8 @@
 import { Tracer } from '../recorderBase';
 
 export class GraphTracer extends Tracer {
+  static override readonly typeName: string = 'GraphTracer';
+
   constructor(title?: string) {
     super(title);
   }

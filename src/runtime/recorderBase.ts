@@ -125,12 +125,24 @@ export const getActiveRecorder = (): TraceRecorder => activeRecorder;
  * 这也避免了 `Array1DTracer extends Tracer` 被误记成 `Tracer` 的问题。
  */
 export abstract class Recorder {
+  /**
+   * 记录到命令流里的类名。
+   *
+   * ⚠️ **不能用 `new.target.name`**（踩过坑，见 05-errors.md B-12）：
+   * 生产构建会把类压缩成单字母变量（`class Array1DTracer` → `var f = class`），
+   * 于是 `new.target.name` 返回 `"f"`，解释器的 CREATORS 表匹配失败，
+   * 对象根本没被创建 → 画布空白。dev 环境不压缩，所以完全看不出来。
+   *
+   * 现在每个子类**显式声明**这个静态属性，与压缩无关。
+   */
+  static readonly typeName: string = 'Recorder';
+
   readonly key: string;
   private destroyed = false;
 
   protected constructor(args: readonly unknown[]) {
-    // new.target 在 ES2022 下指向真正的构造类（含子类）
-    const className = (new.target as { name: string } | undefined)?.name ?? 'Recorder';
+    const ctor = new.target as unknown as { typeName?: string } | undefined;
+    const className = ctor?.typeName ?? 'Recorder';
     activeRecorder.registerObject();
     this.key = randomKey();
     activeRecorder.push(this.key, className, args);
@@ -166,6 +178,8 @@ export type TracerLike = Recorder;
  * 静态工具集合（对齐 tracers.js 的 `Tracer` 类：既能 new，也有静态方法）。
  */
 export class Tracer extends Recorder {
+  static override readonly typeName: string = 'Tracer';
+
   constructor(title?: string) {
     super(title === undefined ? [] : [title]);
   }
